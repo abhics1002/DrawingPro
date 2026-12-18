@@ -100,6 +100,7 @@ import Collab, {
   userToFollowAtom,
 } from "./collab/Collab";
 import { AppFooter } from "./components/AppFooter";
+import { DrivePanel } from "./drive/DrivePanel";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
 import {
@@ -147,7 +148,6 @@ import { fontProviders } from "./data/googleFonts";
 
 import "./index.scss";
 
-import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
 import { AppSidebar } from "./components/AppSidebar";
 
 import type { CollabAPI } from "./collab/Collab";
@@ -411,6 +411,19 @@ const ExcalidrawWrapper = () => {
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
+  const driveActive = useRef(false);
+  const driveButton = useRef<HTMLButtonElement>(null);
+  const [driveAccount, setDriveAccount] = useState("");
+  const showDrive =
+    !!excalidrawAPI &&
+    !isCollaborating &&
+    !!(import.meta.env.DEV || import.meta.env.VITE_GOOGLE_CLIENT_ID);
+  const openDrive = () => driveButton.current?.click();
+  const driveLabel = driveAccount
+    ? "Google Drive"
+    : import.meta.env.VITE_GOOGLE_CLIENT_ID
+    ? "Sign in with Google"
+    : "Drive demo";
   const collabError = useAtomValue(collabErrorIndicatorAtom);
   const userToFollow = useAtomValue(userToFollowAtom);
 
@@ -596,7 +609,7 @@ const ExcalidrawWrapper = () => {
     };
 
     const syncData = debounce(() => {
-      if (isTestEnv()) {
+      if (isTestEnv() || driveActive.current) {
         return;
       }
       if (
@@ -961,6 +974,15 @@ const ExcalidrawWrapper = () => {
         "is-collaborating": isCollaborating,
       })}
     >
+      {showDrive && excalidrawAPI && (
+        <DrivePanel
+          api={excalidrawAPI}
+          active={driveActive}
+          buttonRef={driveButton}
+          account={driveAccount}
+          setAccount={setDriveAccount}
+        />
+      )}
       <Excalidraw
         fontProviders={fontProviders}
         viewportStatusFrame={viewportStatusFrame}
@@ -1022,13 +1044,21 @@ const ExcalidrawWrapper = () => {
       >
         {collabAPI && isCollabAvailable && (
           <Region area="top-right">
-            {/* not while collaborating (the collaborator list needs the
-                room); first to go once it doesn't fit */}
-            {!isCollaborating && (
+            {showDrive && (
               <Region.Item collapse="hide" priority={1} mobile="hide">
-                <ExcalidrawPlusPromoBanner
-                  isSignedIn={isExcalidrawPlusSignedUser}
-                />
+                <button
+                  type="button"
+                  className="dp-account"
+                  onClick={openDrive}
+                  title={driveAccount || driveLabel}
+                >
+                  {driveAccount && (
+                    <span aria-hidden="true">
+                      {driveAccount[0].toUpperCase()}
+                    </span>
+                  )}
+                  {driveLabel}
+                </button>
               </Region.Item>
             )}
             {collabError.message && (
@@ -1051,6 +1081,8 @@ const ExcalidrawWrapper = () => {
           </Region>
         )}
         <AppMainMenu
+          driveLabel={showDrive ? driveLabel : undefined}
+          openDrive={openDrive}
           onCollabDialogOpen={onCollabDialogOpen}
           isCollaborating={isCollaborating}
           isCollabEnabled={isCollabAvailable}

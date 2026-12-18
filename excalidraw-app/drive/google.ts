@@ -1,0 +1,167 @@
+import type { Drawing, Storage } from "./storage";
+
+const scope = "https://www.googleapis.com/auth/drive.file";
+const files = "/drive/v3/files";
+const folderMime = "application/vnd.google-apps.folder";
+type Token = { access_token: string; scope: string; error?: string };
+type GoogleWindow = Window & {
+  google?: {
+    accounts: {
+      oauth2: {
+        initTokenClient(config: {
+          client_id: string;
+          scope: string;
+          callback: (response: Token) => void;
+          error_callback: () => void;
+        }): { requestAccessToken(options: { prompt: string }): void };
+      };
+    };
+  };
+};
+
+export class Expired extends Error {}
+
+export async function prepareGoogle(win: GoogleWindow) {
+  if (!win.google) {
+    await new Promise<void>((resolve, reject) => {
+      const script = win.document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.onload = () => resolve();
+      script.onerror = () =>
+        reject(
+          new Error("Could not load Google sign-in. Check your connection."),
+        );
+      win.document.head.appendChild(script);
+    });
+  }
+}
+
+export async function connect(win: GoogleWindow): Promise<Storage> {
+  if (!win.google) {
+    throw new Error("Reopen the Drive dialog to load Google sign-in.");
+  }
+  const google = win.google;
+  const token = await new Promise<string>((resolve, reject) => {
+    const cancel = () =>
+      reject(new Error("Google connection cancelled or permission missing."));
+    google.accounts.oauth2
+      .initTokenClient({
+        client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+        scope: `openid email ${scope}`,
+        callback: (r) =>
+          r.access_token && r.scope?.split(" ").includes(scope)
+            ? resolve(r.access_token)
+            : cancel(),
+        error_callback: cancel,
+      })
+      .requestAccessToken({ prompt: "select_account" });
+  });
+  const controller = new AbortController();
+  const request = async (path: string, init: RequestInit = {}) => {
+    const response = await win.fetch(`https://www.googleapis.com${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    });
+    if (response.status === 401) {
+      throw new Expired("Reconnect Google Drive to continue.");
+    }
+    if (!response.ok) {
+      throw new Error(
+        `Google Drive request failed (${response.status}). Check access and available storage.`,
+      );
+    }
+    return response;
+  };
+  const profile = await (await request("/oauth2/v3/userinfo")).json();
+  if (!profile.sub || !profile.email) {
+    throw new Error("Google account information unavailable.");
+  }
+  async function list(q: string) {
+    const results: Drawing[] = [];
+    const params = new URLSearchParams({
+      q: `trashed = false and ${q}`,
+      fields: "nextPageToken,files(id,name,modifiedTime)",
+      orderBy: "modifiedTime desc",
+      pageSize: "100",
+    });
+    do {
+      const page = await (await request(`${files}?${params}`)).json();
+      results.push(...page.files);
+      if (!page.nextPageToken) {
+        break;
+      }
+      params.set("pageToken", page.nextPageToken);
+    } while (true);
+    return results;
+  }
+  const tag = (key: string, value: string) =>
+    `appProperties has { key='${key}' and value='${value}' }`;
+  async function folder() {
+    const existing = await list(
+      `${tag("drawingproFolder", "1")} and mimeType='${folderMime}'`,
+    );
+    if (existing.length) {
+      return existing[0].id;
+    }
+    return (
+      await (
+        await request(files, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: "DrawingPro",
+            mimeType: folderMime,
+            appProperties: { drawingproFolder: "1" },
+          }),
+        })
+      ).json()
+    ).id;
+  }
+  return {
+    account: profile.email,
+    subject: profile.sub,
+    close: () => controller.abort(),
+    list: () => list(tag("app", "drawingpro")),
+    read: async (id) =>
+      (await request(`${files}/${encodeURIComponent(id)}?alt=media`)).blob(),
+    async write(data, name, id, key) {
+      if (!id) {
+        id = (await list(tag("creation", key)))[0]?.id;
+      }
+      if (id) {
+        await request(
+          `/upload${files}/${encodeURIComponent(id)}?uploadType=media`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: data,
+          },
+        );
+        return id;
+      }
+      const metadata = {
+        name: `${name}.excalidraw`,
+        parents: [await folder()],
+        mimeType: "application/json",
+        appProperties: { app: "drawingpro", creation: key },
+      };
+      const boundary = `drawingpro-${key}`;
+      const part = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`;
+      const body = `${
+        part + JSON.stringify(metadata)
+      }\r\n${part}${data}\r\n--${boundary}--`;
+      const created = await request(
+        `/upload${files}?uploadType=multipart&fields=id`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": `multipart/related; boundary=${boundary}`,
+          },
+          body,
+        },
+      );
+      return (await created.json()).id;
+    },
+  };
+}
