@@ -1,9 +1,15 @@
-export type Drawing = { id: string; name: string; modifiedTime: string };
+export type Drawing = {
+  id: string;
+  name: string;
+  createdTime: string;
+  modifiedTime: string;
+};
 export interface Storage {
   account: string;
   subject: string;
   list(): Promise<Drawing[]>;
-  read(id: string): Promise<Blob>;
+  share?(id: string): Promise<string>;
+  read(id: string, resourceKey?: string): Promise<Blob>;
   write(
     data: string,
     name: string,
@@ -37,14 +43,20 @@ export function localDemo(win: Window): Storage {
         .filter((k) => k.startsWith(prefix))
         .map((k) => {
           const { id, name, modifiedTime } = get(k.slice(prefix.length));
-          return { id, name, modifiedTime };
+          return {
+            id,
+            name,
+            modifiedTime,
+            createdTime: get(id).createdTime || modifiedTime,
+          };
         })
-        .sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+        .sort((a, b) => b.createdTime.localeCompare(a.createdTime));
     },
     async read(id) {
       return new Blob([get(id).data]);
     },
     async write(data, name, id, key) {
+      const createdTime = id ? get(id).createdTime : new Date().toISOString();
       id = id || key;
       store.setItem(
         prefix + id,
@@ -52,6 +64,7 @@ export function localDemo(win: Window): Storage {
           id,
           name,
           data,
+          createdTime,
           modifiedTime: new Date().toISOString(),
         }),
       );

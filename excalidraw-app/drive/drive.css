@@ -203,3 +203,150 @@
 .drawingpro[data-theme="dark"] [role="alert"] {
   color: #ffaaa3;
 }
+.dp-side:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 10px auto 10px 10px;
+  box-sizing: border-box;
+  width: min(288px, 92vw);
+  padding: 14px;
+  border-radius: 16px;
+  background: #fafafe;
+  box-shadow: 0 3px 20px #0002;
+  z-index: 20;
+}
+[data-theme="dark"] .dp-side {
+  background: #222229;
+}
+.dp-side header b {
+  letter-spacing: -0.6px;
+}
+.dp-side fieldset {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  gap: 10px;
+  overflow: auto;
+}
+.dp-actions,
+.dp-side footer,
+.dp-side h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dp-actions button:first-child {
+  flex: 1;
+  font-weight: 600;
+}
+.dp-side form {
+  padding: 8px 0;
+}
+.dp-side form button {
+  padding: 8px;
+  font-size: 12px;
+}
+.dp-side h3 {
+  margin: 0;
+}
+.dp-side h3 small {
+  font-weight: 400;
+}
+.dp-side section {
+  max-height: none;
+  min-height: 100px;
+  margin: 0;
+  flex: 1;
+}
+.dp-side section button {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.dp-side section small {
+  font-weight: 400;
+  margin-top: 3px;
+}
+.drawingpro .dp-side section button[aria-current="true"]:not(.primary) {
+  background: #51488e;
+  color: #fff;
+}
+.dp-side button[aria-current="true"] small {
+  color: #e6e1ff;
+}
+.dp-side footer {
+  border-top: 1px solid #8884;
+  padding-top: 12px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.dp-side footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp-side footer button {
+  flex: none;
+}
+.dp-side p {
+  margin: 0;
+  font-size: 13px;
+}
+.dp-link {
+  font-size: 13px;
+}
+@media (min-width: 900px) {
+  .excalidraw-app:has(.dp-side:not([hidden])) {
+    box-sizing: border-box;
+    padding-left: 304px;
+  }
+}
+.dp-viewer {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #151519;
+  color: #eee;
+  font: 15px system-ui;
+}
+.dp-viewer header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 15px 22px;
+  background: #232329;
+}
+.dp-viewer header a {
+  margin-left: auto;
+}
+.dp-viewer main {
+  margin: auto;
+  text-align: center;
+  max-width: min(440px, 90vw);
+  display: grid;
+  gap: 16px;
+}
+.dp-viewer a {
+  color: #c3baff;
+}
+.dp-viewer main button,
+.dp-viewer main label {
+  border: none;
+  border-radius: 12px;
+  background: #443e78;
+  color: white;
+  padding: 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.dp-viewer main input {
+  display: block;
+  margin: 8px auto 0;
+  max-width: 100%;
+}
+.dp-view-canvas {
+  flex: 1;
+  min-height: 0;
+}

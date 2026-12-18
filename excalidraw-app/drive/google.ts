@@ -149,8 +149,8 @@ function drive(win: Window, data: Session): Storage {
     const results: Drawing[] = [];
     const params = new URLSearchParams({
       q: `trashed = false and ${q}`,
-      fields: "nextPageToken,files(id,name,modifiedTime)",
-      orderBy: "modifiedTime desc",
+      fields: "nextPageToken,files(id,name,modifiedTime,createdTime)",
+      orderBy: "createdTime desc",
       pageSize: "100",
     });
     do {
@@ -199,8 +199,45 @@ function drive(win: Window, data: Session): Storage {
     },
     close: () => controller.abort(),
     list: () => list(tag("app", "drawingpro")),
-    read: async (id) =>
-      (await request(`${files}/${encodeURIComponent(id)}?alt=media`)).blob(),
+    read: async (id, resourceKey) =>
+      (
+        await request(`${files}/${encodeURIComponent(id)}?alt=media`, {
+          headers: resourceHeaders(id, resourceKey),
+        })
+      ).blob(),
+    async share(id) {
+      const path = `${files}/${encodeURIComponent(id)}`;
+      const info = async () =>
+        (
+          await request(`${path}?fields=resourceKey,permissions(type,role)`)
+        ).json();
+      let metadata = await info();
+      const existing = metadata.permissions?.find(
+        (p: { type: string }) => p.type === "anyone",
+      );
+      if (existing && existing.role !== "reader") {
+        throw new Error(
+          "This link already grants broader access. Change it to Viewer in Google Drive first.",
+        );
+      }
+      if (!existing) {
+        await request(`${path}/permissions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "anyone",
+            role: "reader",
+            allowFileDiscovery: false,
+          }),
+        });
+        metadata = await info();
+      }
+      const url = new URL(win.location.pathname, win.location.origin);
+      url.searchParams.set("drawing", id);
+      if (metadata.resourceKey)
+        url.searchParams.set("resourcekey", metadata.resourceKey);
+      return url.href;
+    },
     async write(data, name, id, key) {
       if (!id) {
         id = (await list(tag("creation", key)))[0]?.id;
@@ -240,4 +277,11 @@ function drive(win: Window, data: Session): Storage {
       return (await created.json()).id;
     },
   };
+}
+
+export function resourceHeaders(
+  id: string,
+  key?: string,
+): Record<string, string> {
+  return key ? { "X-Goog-Drive-Resource-Keys": `${id}/${key}` } : {};
 }

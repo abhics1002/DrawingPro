@@ -413,6 +413,7 @@ const ExcalidrawWrapper = () => {
   });
   const driveActive = useRef(false);
   const [driveSlot, setDriveSlot] = useState<HTMLDivElement | null>(null);
+  const driveShare = useRef<HTMLButtonElement>(null);
   const driveButton = useRef<HTMLButtonElement>(null);
   const [driveAccount, setDriveAccount] = useState("");
   const showDrive =
@@ -981,6 +982,7 @@ const ExcalidrawWrapper = () => {
           api={excalidrawAPI}
           active={driveActive}
           buttonRef={driveButton}
+          shareRef={driveShare}
           slot={driveSlot}
           account={driveAccount}
           setAccount={setDriveAccount}
@@ -1071,16 +1073,28 @@ const ExcalidrawWrapper = () => {
               </Region.Item>
             )}
             <Region.Item collapse="render" priority={10} mobile="hide">
-              {({ collapsed }) => (
-                <LiveCollaborationTrigger
-                  isCollaborating={isCollaborating}
-                  onSelect={() =>
-                    setShareDialogState({ isOpen: true, type: "share" })
-                  }
-                  editorInterface={editorInterface}
-                  iconOnly={collapsed}
-                />
-              )}
+              {({ collapsed }) =>
+                driveAccount &&
+                showDrive &&
+                import.meta.env.VITE_GOOGLE_CLIENT_ID ? (
+                  <button
+                    type="button"
+                    className="dp-account"
+                    onClick={() => driveShare.current?.click()}
+                  >
+                    Share
+                  </button>
+                ) : (
+                  <LiveCollaborationTrigger
+                    isCollaborating={isCollaborating}
+                    onSelect={() =>
+                      setShareDialogState({ isOpen: true, type: "share" })
+                    }
+                    editorInterface={editorInterface}
+                    iconOnly={collapsed}
+                  />
+                )
+              }
             </Region.Item>
           </Region>
         )}

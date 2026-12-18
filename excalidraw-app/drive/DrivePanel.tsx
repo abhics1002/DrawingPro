@@ -30,6 +30,7 @@ export function DrivePanel({
   api,
   active,
   buttonRef,
+  shareRef,
   slot,
   theme,
   account,
@@ -37,6 +38,7 @@ export function DrivePanel({
 }: {
   theme: "dark" | "light";
   slot: HTMLDivElement | null;
+  shareRef: React.RefObject<HTMLButtonElement | null>;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   account: string;
   setAccount: (value: string) => void;
@@ -56,6 +58,9 @@ export function DrivePanel({
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<Drawing[]>([]);
   const [query, setQuery] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
+  const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
   const win = () => modal.current!.ownerDocument.defaultView!;
   const fingerprint = useCallback(
     () =>
@@ -70,6 +75,7 @@ export function DrivePanel({
   const fail = useCallback(
     (e: unknown) => {
       if (e instanceof Expired) {
+        setLink("");
         forgetGoogle(win());
         session.current?.close();
         session.current = null;
@@ -112,6 +118,14 @@ export function DrivePanel({
       if (target.current !== file || session.current !== storage) {
         return;
       }
+      if (!file.id) {
+        const now = new Date().toISOString();
+        setItems((old) => [
+          { id, name: file.name, createdTime: now, modifiedTime: now },
+          ...old.filter((i) => i.id !== id),
+        ]);
+        setQuery("");
+      }
       file.id = id;
       dirty.current = revision.current !== rev;
       setStatus(dirty.current ? "Pending" : "Saved");
@@ -133,6 +147,7 @@ export function DrivePanel({
           }
         }, 5_000);
       }
+      setLink("");
       target.current = file;
       active.current = !!file;
       dirty.current = false;
@@ -147,6 +162,17 @@ export function DrivePanel({
     if (!demo) {
       session.current = restoreGoogle(owner);
       setAccount(session.current?.account || "");
+    }
+    const restored = session.current;
+    if (restored) {
+      restored
+        .list()
+        .then((list) => {
+          if (session.current === restored) setItems(list);
+        })
+        .catch((e) => {
+          if (session.current === restored) fail(e);
+        });
     }
     const unsubscribe = api.onChange((elements) => {
       if (!target.current) {
@@ -197,7 +223,7 @@ export function DrivePanel({
       active.current = false;
       setAccount("");
     };
-  }, [api, active, bind, fingerprint, save, setAccount]);
+  }, [api, active, bind, fingerprint, save, setAccount, fail]);
 
   useEffect(() => {
     const storage = session.current;
@@ -211,11 +237,13 @@ export function DrivePanel({
   }, [account, fail]);
 
   async function run(action: () => Promise<void>) {
+    setError("");
     setBusy(true);
     try {
       await action();
     } catch (e) {
-      fail(e);
+      if (e instanceof Expired) fail(e);
+      else setError(e instanceof Error ? e.message : "Drive unavailable");
     } finally {
       setBusy(false);
     }
@@ -223,7 +251,8 @@ export function DrivePanel({
   async function refresh() {
     const storage = session.current;
     if (storage) {
-      setItems(await storage.list());
+      const list = await storage.list();
+      if (session.current === storage) setItems(list);
     }
   }
   async function login() {
@@ -249,6 +278,8 @@ export function DrivePanel({
     storage.remember?.();
     session.current = storage;
     setAccount(storage.account);
+    setCollapsed(false);
+    modal.current.close();
     setStatus(dirty.current ? "Pending" : target.current ? "Saved" : "");
     await refresh();
   }
@@ -261,12 +292,13 @@ export function DrivePanel({
     const scene = await loadFromBlob(await storage.read(file.id), null, null);
     if (
       session.current !== storage ||
-      !modal.current?.open ||
+      !modal.current ||
       snapshot !== fingerprint()
     ) {
       return;
     }
     if (
+      !target.current &&
       api.getSceneElements().length &&
       !win().confirm(
         "Replace the current canvas? Export any unsaved local drawing first.",
@@ -291,7 +323,7 @@ export function DrivePanel({
       key: win().crypto.randomUUID(),
       subject: storage.subject,
     });
-    modal.current.close();
+    if (win().innerWidth < 900) setCollapsed(true);
   }
   function show() {
     setQuery("");
@@ -309,7 +341,8 @@ export function DrivePanel({
         ? `${Math.max(12, win().innerWidth - anchor.right)}px`
         : "12px",
     );
-    dialog.showModal();
+    if (!session.current) dialog.showModal();
+    else setCollapsed(false);
     if (busy) return;
     if (session.current) {
       void run(refresh);
@@ -332,6 +365,47 @@ export function DrivePanel({
     setError("");
     setItems([]);
     modal.current!.close();
+  }
+  function newDrawing() {
+    if (dirty.current || uploading.current) {
+      setError("Save pending edits before starting another drawing.");
+      return;
+    }
+    if (
+      !target.current &&
+      api.getSceneElements().length &&
+      !win().confirm("Clear the current unsaved drawing?")
+    )
+      return;
+    bind(null);
+    api.resetScene({ resetLoadingState: true });
+    api.history.clear();
+    setQuery("");
+    setError("");
+    if (win().innerWidth < 900) setCollapsed(true);
+  }
+  async function share() {
+    const storage = session.current;
+    const current = target.current;
+    if (!storage?.share || !current?.id || dirty.current || uploading.current) {
+      throw new Error("Save your drawing to Drive before sharing.");
+    }
+    if (
+      !win().confirm(
+        `Anyone with this link can view and download “${current.name}” and future changes. Allow viewer access in Google Drive?`,
+      )
+    )
+      return;
+    const url = await storage.share(current.id);
+    if (session.current !== storage || target.current !== current) return;
+    setLink(url);
+    setCopied(false);
+    try {
+      await win().navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      // Keep the selectable URL available if clipboard access is blocked.
+    }
   }
   const file = target.current;
   const label = [
@@ -412,76 +486,122 @@ export function DrivePanel({
             ×
           </button>
         </header>
-        <small>
-          {account || "Save editable Excalidraw files to your Google Drive."}
-        </small>
         {error && <p role="alert">{error}</p>}
-        <fieldset disabled={busy || uploading.current}>
-          {busy && (
-            <small role="status">
-              {account ? "Loading drawings…" : "Connecting to Google Drive…"}
-            </small>
-          )}
-          {!account ? (
-            !busy && (
-              <button className="primary" onClick={() => run(login)}>
-                {file ? "Reconnect Google Drive" : "Connect Google Drive"}
-              </button>
-            )
-          ) : (
-            <>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!file) {
-                    if (!api.getSceneElements().length) {
-                      setError("Draw something before saving.");
-                      return;
-                    }
-                    bind({
-                      name: drawingName(api.getSceneElements()),
-                      key: win().crypto.randomUUID(),
-                      subject: session.current!.subject,
-                    });
-                  }
-                  void save();
-                  modal.current!.close();
-                }}
-              >
-                {fileStatus}
-                <button className="primary" type="submit">
-                  {demo ? "Save demo" : "Save to Drive"}
-                </button>
-              </form>
-              <h3>Open drawing</h3>
-              <input
-                type="search"
-                placeholder="Search drawings"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <section aria-label="Drive drawings">
-                {visibleItems.map((item) => (
-                  <button key={item.id} onClick={() => run(() => open(item))}>
-                    {title(item.name)}
-                    <small>
-                      {new Date(item.modifiedTime).toLocaleString()}
-                    </small>
-                  </button>
-                ))}
-                {!busy && !error && !visibleItems.length && (
-                  <small>
-                    {items.length
-                      ? "No matching drawings."
-                      : "No saved drawings yet."}
-                  </small>
-                )}
-              </section>
-            </>
-          )}
-          {(file || account) && <button onClick={detach}>Logout</button>}
-        </fieldset>
+        {busy ? (
+          <p role="status">Connecting to Google Drive…</p>
+        ) : (
+          <button className="primary" onClick={() => run(login)}>
+            Connect Google Drive
+          </button>
+        )}
+        {file && <button onClick={detach}>Logout</button>}
       </dialog>
+      {account && (
+        <aside
+          className="dp-side"
+          hidden={collapsed}
+          aria-label="DrawingPro library"
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <header>
+            <b>DrawingPro</b>
+            <button
+              aria-label="Collapse drawings"
+              onClick={() => setCollapsed(true)}
+            >
+              «
+            </button>
+          </header>
+          <fieldset disabled={busy || uploading.current}>
+            <div className="dp-actions">
+              <button onClick={newDrawing}>＋ New drawing</button>
+              {!demo && (
+                <button
+                  ref={shareRef}
+                  onClick={() => {
+                    setCollapsed(false);
+                    void run(share);
+                  }}
+                >
+                  Share
+                </button>
+              )}
+            </div>
+            {link && (
+              <label className="dp-link">
+                {copied ? "View-only link copied" : "Copy view-only link"}
+                <input
+                  readOnly
+                  value={link}
+                  onFocus={(e) => e.target.select()}
+                />
+              </label>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {busy && <small role="status">Working…</small>}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!file) {
+                  if (!api.getSceneElements().length) {
+                    setError("Draw something before saving.");
+                    return;
+                  }
+                  bind({
+                    name: drawingName(api.getSceneElements()),
+                    key: win().crypto.randomUUID(),
+                    subject: session.current!.subject,
+                  });
+                }
+                void save();
+              }}
+            >
+              {fileStatus}
+              <button className="primary" type="submit">
+                {demo ? "Save demo" : "Save to Drive"}
+              </button>
+            </form>
+            <h3>
+              Drawings <small>Newest first</small>
+            </h3>
+            <input
+              type="search"
+              placeholder="Search drawings"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <section aria-label="Drive drawings">
+              {visibleItems.map((item) => (
+                <button
+                  key={item.id}
+                  aria-current={file?.id === item.id}
+                  onClick={() => run(() => open(item))}
+                >
+                  {title(item.name)}
+                  <small>
+                    {new Date(
+                      item.createdTime || item.modifiedTime,
+                    ).toLocaleString()}
+                  </small>
+                </button>
+              ))}
+              {!busy && !error && !visibleItems.length && (
+                <small>
+                  {items.length
+                    ? "No matching drawings."
+                    : "No saved drawings yet."}
+                </small>
+              )}
+            </section>
+          </fieldset>
+          <footer>
+            <span title={account}>{account}</span>
+            <button disabled={busy || uploading.current} onClick={detach}>
+              Logout
+            </button>
+          </footer>
+        </aside>
+      )}
     </div>
   );
 }

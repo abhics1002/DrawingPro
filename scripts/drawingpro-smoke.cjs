@@ -11,7 +11,8 @@ const { chromium } = require("playwright");
     page.setDefaultTimeout(15000);
     page.on("pageerror", (e) => console.log("err", e.message.slice(0, 200)));
     page.on("dialog", (d) => d.accept());
-    let filename,
+    let permission,
+      filename,
       data,
       creates = 0,
       updates = 0,
@@ -28,6 +29,15 @@ const { chromium } = require("playwright");
       if (req.headers().authorization !== "Bearer mock") return r.abort();
       const ok = (json) => r.fulfill({ json });
       console.log(req.method(), url.pathname);
+      if (url.pathname.endsWith("/permissions")) {
+        permission = req.postDataJSON();
+        return ok({ id: "anyoneWithLink" });
+      }
+      if (url.searchParams.get("fields")?.includes("resourceKey"))
+        return ok({
+          resourceKey: "file-key",
+          permissions: permission ? [permission] : [],
+        });
       if (url.pathname.includes("userinfo"))
         return ok({ sub: "test", email: "test@example.org" });
       if (url.searchParams.get("alt") === "media") {
@@ -39,10 +49,13 @@ const { chromium } = require("playwright");
         !data &&
         url.searchParams.get("q")?.includes("drawingpro'")
       ) {
+        if (url.searchParams.get("orderBy") !== "createdTime desc")
+          return r.abort();
         return ok({
           files: Array.from({ length: 25 }, (_, i) => ({
             id: String(i),
             name: `Drawing ${i}.excalidraw`,
+            createdTime: new Date(Date.now() - i * 60000).toISOString(),
             modifiedTime: new Date().toISOString(),
           })),
         });
@@ -96,7 +109,7 @@ const { chromium } = require("playwright");
     await page.getByRole("button", { name: "Open my drawings" }).waitFor();
     await page.getByRole("button", { name: "Start drawing" }).click();
     await page.waitForTimeout(500);
-    await draw(320);
+    await draw(470);
     const panel = () => page.locator(".dp-launch").click();
     const cloud = page.locator(".dp-launch");
     if (
@@ -115,14 +128,15 @@ const { chromium } = require("playwright");
       throw Error("Search did not filter drawings");
     const shield = await page.locator(".encrypted-icon").boundingBox();
     const icon = await cloud.boundingBox();
-    const dropdown = await page.locator(".drawingpro dialog").boundingBox();
+    const dropdown = await page.locator(".dp-side").boundingBox();
     if (
       !shield ||
       !icon ||
       Math.abs(shield.y - icon.y) > 20 ||
       shield.x - icon.x > 70 ||
       shield.x <= icon.x ||
-      dropdown.x < 670
+      !dropdown ||
+      dropdown.x > 50
     )
       throw Error(JSON.stringify({ shield, icon, dropdown }));
     if (await page.getByLabel("Drawing name").count())
@@ -139,7 +153,7 @@ const { chromium } = require("playwright");
         (await current.locator("strong").textContent()) + ".excalidraw"
     )
       throw Error("Unexpected automatic filename");
-    await draw(600);
+    await draw(760);
     await page.locator('.dp-launch[data-saved="false"]').waitFor();
     await current.getByText("Pending").waitFor();
     await page.clock.fastForward(3500);
@@ -150,7 +164,11 @@ const { chromium } = require("playwright");
     if (updates !== 1) throw Error("Unchanged document was saved");
     await panel();
     await page.locator(".drawingpro section button").first().click();
-    await page.locator(".drawingpro dialog").waitFor({ state: "hidden" });
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".dp-side button[aria-current=true]") &&
+        !document.querySelector(".dp-side fieldset").disabled,
+    );
     await page.clock.fastForward(5000);
     console.log({ creates, updates, reads, elements: data.elements.length });
     if (
@@ -160,7 +178,25 @@ const { chromium } = require("playwright");
       data.elements.length !== 2
     )
       throw Error("bad roundtrip");
-    await panel();
+    await page.locator(".dp-actions").getByText("Share").click();
+    const link = await page.locator(".dp-link input").inputValue();
+    if (
+      permission?.role !== "reader" ||
+      permission.type !== "anyone" ||
+      permission.allowFileDiscovery !== false ||
+      !link.includes("drawing=saved&resourcekey=file-key") ||
+      link.includes("mock")
+    )
+      throw Error("Invalid share");
+    await page.getByText("New drawing", { exact: false }).first().click();
+    await page
+      .locator(".dp-side button[aria-current=true]")
+      .waitFor({ state: "hidden" });
+    await page.goto(link, { waitUntil: "domcontentloaded" });
+    await page.locator(".dp-view-canvas canvas").first().waitFor();
+    if (await page.locator(".dp-launch,.dp-side").count())
+      throw Error("Viewer mounted editor");
+    await page.goto(new URL("/", link).href, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Logout" }).click();
     await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
     await current.waitFor({ state: "hidden" });
@@ -170,7 +206,7 @@ const { chromium } = require("playwright");
     await page.getByRole("button", { name: "Logout" }).waitFor();
     await page.clock.fastForward(3601000);
     await login.waitFor();
-    await page.getByText("Reconnect Google Drive to continue.").waitFor();
+    await page.locator(".dp-side").waitFor({ state: "hidden" });
   } finally {
     await browser.close();
   }
