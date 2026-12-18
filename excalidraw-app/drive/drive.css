@@ -1,9 +1,4 @@
 .drawingpro {
-  position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
   font: 14px/1.45 system-ui;
   color: #242338;
 }
@@ -38,9 +33,14 @@
 .drawingpro .dp-launch[data-saved="true"] {
   color: #159452;
 }
-.drawingpro .dp-launch svg {
+.drawingpro .dp-launch[data-saved="true"] svg {
   fill: currentColor;
-  fill-opacity: 0.13;
+}
+.drawingpro > .dp-cloud {
+  position: fixed;
+  bottom: 16px;
+  right: 96px;
+  z-index: 5;
 }
 .excalidraw .dp-account {
   display: inline-flex;
@@ -69,15 +69,21 @@
   width: 22px;
 }
 .drawingpro dialog {
-  width: min(420px, 85vw);
-  padding: 22px;
+  box-sizing: border-box;
+  position: fixed;
+  inset: var(--drive-top) min(var(--drive-right), max(12px, 100vw - 392px)) auto
+    auto;
+  margin: 0;
+  width: min(380px, 100vw - 24px);
+  max-height: calc(100dvh - var(--drive-top) - 12px);
+  padding: 16px;
   border: 0;
   border-radius: 18px;
   color: inherit;
   box-shadow: 0 12px 60px #17133a22;
 }
 .drawingpro dialog::backdrop {
-  background: #1b153445;
+  background: transparent;
 }
 .drawingpro header,
 .drawingpro form {
@@ -119,11 +125,13 @@
   margin: 24px 0 8px;
 }
 .drawingpro section {
-  max-height: 30vh;
+  max-height: min(40dvh, 360px);
+  overscroll-behavior: contain;
   overflow: auto;
   margin: 10px 0;
 }
 .drawingpro section button {
+  box-sizing: border-box;
   display: block;
   text-align: left;
   background: white;
@@ -134,7 +142,8 @@
   color: #a33129;
 }
 @media (max-width: 760px) {
-  .drawingpro {
+  .drawingpro > .dp-cloud {
+    right: 16px;
     bottom: 84px;
   }
 }

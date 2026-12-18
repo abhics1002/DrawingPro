@@ -12,13 +12,13 @@ cd excalidraw-app
 BROWSER=none VITE_APP_ENABLE_TRACKING=false node_modules/.bin/vite --host localhost --port 3001 --strictPort
 ```
 
-Visit http://localhost:3001, draw a shape and click the gray cloud at the bottom. Save a named drawing, add a shape and wait five seconds. Reopen from the list. Demo drawings use browser localStorage and are subject to its size limit. Production builds without a Google client ID hide Drive controls.
+Visit http://localhost:3001, draw a shape and click the cloud at the bottom right. Save a named drawing, add a shape and wait five seconds. Reopen from the list. Demo drawings use browser localStorage and are subject to its size limit. Production builds without a Google client ID hide Drive controls.
 
 ## Google setup
 
 Enable Drive API in Google Cloud. In Google Auth Platform configure Branding, Audience and test users. Under Data Access select openid, userinfo.email and drive.file. Create a Web application OAuth client with JavaScript origins http://localhost and http://localhost:3001. The popup flow needs no redirect URI. For hosted testing register the exact HTTPS origin of a stable preview.
 
-Set VITE_GOOGLE_CLIENT_ID in the repository root .env.local and restart Vite. Only use the public ID ending in .apps.googleusercontent.com. Never use a client secret. Google tokens live in memory. Choose Sign in with Google in the upper-right corner or main menu, then connect and explicitly save or open a drawing to enable autosave. The cloud turns green after a successful save and gray while changes are pending. Every five seconds, the app uploads only if the drawing changed. Click the cloud to save immediately. Reconnect and save manually after expiry. Disconnect leaves the drawing visible in Excalidraw and its normal browser storage. For shared machines use separate browser profiles.
+Set VITE_GOOGLE_CLIENT_ID in the repository root .env.local and restart Vite. Only use the public ID ending in .apps.googleusercontent.com. Never use a client secret. Google tokens live in memory. Choose Sign in with Google in the upper-right corner or main menu, then authorize Google Drive. The side dropdown lists existing DrawingPro drawings with search and scrolling. Save or open a drawing to enable autosave. The cloud turns solid green with a white check after a successful save and gray while changes are pending. Every five seconds, the app uploads only if the drawing changed. Click the cloud to save immediately. Reconnect and save manually after expiry. Disconnect leaves the drawing visible in Excalidraw and its normal browser storage. For shared machines use separate browser profiles.
 
 Drive saves overwrite by file ID. Last accepted write wins. No background or durable offline queue. Clearing the scene or replacing all element IDs detaches autosave. Before native imports, disconnect first, especially if importing a variant with overlapping IDs. Native import detection is heuristic. Export local work before replacing it. This MVP uses single-request uploads, so very large drawings need further testing.
 

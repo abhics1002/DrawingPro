@@ -33,6 +33,19 @@ const { chromium } = require("playwright");
         reads++;
         return ok(data);
       }
+      if (
+        req.method() === "GET" &&
+        !data &&
+        url.searchParams.get("q")?.includes("drawingpro'")
+      ) {
+        return ok({
+          files: Array.from({ length: 25 }, (_, i) => ({
+            id: String(i),
+            name: `Drawing ${i}.excalidraw`,
+            modifiedTime: new Date().toISOString(),
+          })),
+        });
+      }
       if (req.method() === "GET")
         return ok({
           files: data
@@ -81,11 +94,31 @@ const { chromium } = require("playwright");
     )
       throw Error("Expected icon only");
     await page.getByRole("button", { name: "Sign in with Google" }).click();
-    await page.getByText("Connect Google Drive", { exact: true }).click();
+    const list = page.getByRole("region", { name: "Drive drawings" });
+    await list.getByText("Drawing 24", { exact: false }).waitFor();
+    if (!(await list.evaluate((el) => el.scrollHeight > el.clientHeight)))
+      throw Error("Expected scrolling");
+    const search = page.getByPlaceholder("Search drawings");
+    await search.fill("Drawing 24");
+    if ((await list.getByRole("button").count()) !== 1)
+      throw Error("Search did not filter drawings");
+    const shield = await page.locator(".encrypted-icon").boundingBox();
+    const icon = await cloud.boundingBox();
+    const dropdown = await page.locator(".drawingpro dialog").boundingBox();
+    if (
+      !shield ||
+      !icon ||
+      Math.abs(shield.y - icon.y) > 20 ||
+      shield.x - icon.x > 70 ||
+      shield.x <= icon.x ||
+      dropdown.x < 670
+    )
+      throw Error(JSON.stringify({ shield, icon, dropdown }));
     await page.getByLabel("Drawing name").fill("First sketch");
     await page.getByText("Save to Drive", { exact: true }).click();
     const saved = page.locator('.dp-launch[data-saved="true"]');
     await saved.waitFor();
+    await saved.locator('path[stroke="white"]').waitFor();
     await draw(600);
     await page.locator('.dp-launch[data-saved="false"]').waitFor();
     await page.clock.fastForward(3500);

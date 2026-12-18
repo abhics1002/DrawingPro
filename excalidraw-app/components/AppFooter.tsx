@@ -7,7 +7,13 @@ import { DebugFooter, isVisualDebuggerEnabled } from "./DebugCanvas";
 import { EncryptedIcon } from "./EncryptedIcon";
 
 export const AppFooter = React.memo(
-  ({ onChange }: { onChange: () => void }) => {
+  ({
+    onChange,
+    driveSlot,
+  }: {
+    onChange: () => void;
+    driveSlot?: React.Ref<HTMLDivElement>;
+  }) => {
     return (
       <Footer>
         <div
@@ -18,6 +24,7 @@ export const AppFooter = React.memo(
           }}
         >
           {isVisualDebuggerEnabled() && <DebugFooter onChange={onChange} />}
+          {driveSlot && <div ref={driveSlot} />}
           {!isExcalidrawPlusSignedUser && <EncryptedIcon />}
         </div>
       </Footer>

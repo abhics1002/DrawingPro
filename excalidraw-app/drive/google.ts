@@ -21,6 +21,8 @@ type GoogleWindow = Window & {
 
 export class Expired extends Error {}
 
+export const googleReady = (win: GoogleWindow) => !!win.google;
+
 export async function prepareGoogle(win: GoogleWindow) {
   if (!win.google) {
     await new Promise<void>((resolve, reject) => {

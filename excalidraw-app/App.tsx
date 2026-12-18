@@ -412,6 +412,7 @@ const ExcalidrawWrapper = () => {
     return isCollaborationLink(window.location.href);
   });
   const driveActive = useRef(false);
+  const [driveSlot, setDriveSlot] = useState<HTMLDivElement | null>(null);
   const driveButton = useRef<HTMLButtonElement>(null);
   const [driveAccount, setDriveAccount] = useState("");
   const showDrive =
@@ -979,6 +980,7 @@ const ExcalidrawWrapper = () => {
           api={excalidrawAPI}
           active={driveActive}
           buttonRef={driveButton}
+          slot={driveSlot}
           account={driveAccount}
           setAccount={setDriveAccount}
         />
@@ -1049,6 +1051,7 @@ const ExcalidrawWrapper = () => {
                 <button
                   type="button"
                   className="dp-account"
+                  aria-haspopup="dialog"
                   onClick={openDrive}
                   title={driveAccount || driveLabel}
                 >
@@ -1113,7 +1116,10 @@ const ExcalidrawWrapper = () => {
             </OverwriteConfirmDialog.Action>
           )}
         </OverwriteConfirmDialog>
-        <AppFooter onChange={() => excalidrawAPI?.refresh()} />
+        <AppFooter
+          driveSlot={showDrive ? setDriveSlot : undefined}
+          onChange={() => excalidrawAPI?.refresh()}
+        />
         {excalidrawAPI && <AIComponents excalidrawAPI={excalidrawAPI} />}
 
         <TTDDialogTrigger />

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadFromBlob,
@@ -7,7 +8,7 @@ import {
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
-import { connect, Expired, prepareGoogle } from "./google";
+import { connect, Expired, prepareGoogle, googleReady } from "./google";
 import { demo, localDemo } from "./storage";
 
 import "./drive.css";
@@ -21,9 +22,11 @@ export function DrivePanel({
   api,
   active,
   buttonRef,
+  slot,
   account,
   setAccount,
 }: {
+  slot: HTMLDivElement | null;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   account: string;
   setAccount: (value: string) => void;
@@ -200,6 +203,13 @@ export function DrivePanel({
   }
   async function login() {
     setError("");
+    if (!demo) {
+      const owner = win();
+      if (!googleReady(owner)) {
+        await prepareGoogle(owner);
+        if (!modal.current?.open) return;
+      }
+    }
     const storage = demo ? localDemo(win()) : await connect(win());
     if (!modal.current) {
       storage.close();
@@ -261,13 +271,26 @@ export function DrivePanel({
   function show() {
     setQuery("");
     setName(target.current?.name || api.getName());
-    modal.current!.showModal();
+    const dialog = modal.current!;
+    const anchor = dialog.ownerDocument
+      .querySelector(".dp-account")
+      ?.getBoundingClientRect();
+    dialog.style.setProperty(
+      "--drive-top",
+      anchor?.height ? `${anchor.bottom + 8}px` : "12px",
+    );
+    dialog.style.setProperty(
+      "--drive-right",
+      anchor?.width
+        ? `${Math.max(12, win().innerWidth - anchor.right)}px`
+        : "12px",
+    );
+    dialog.showModal();
+    if (busy) return;
     if (session.current) {
       void run(refresh);
-    } else if (demo) {
-      void run(login);
     } else {
-      void run(() => prepareGoogle(win()));
+      void run(login);
     }
   }
   function detach() {
@@ -293,10 +316,11 @@ export function DrivePanel({
   ]
     .filter(Boolean)
     .join(" · ");
-  return (
-    <div className="drawingpro">
+  const cloud = (
+    <div className="drawingpro dp-cloud">
       <button
         ref={buttonRef}
+        aria-haspopup="dialog"
         className="dp-launch"
         data-saved={status === "Saved"}
         title={label}
@@ -313,9 +337,39 @@ export function DrivePanel({
           aria-hidden="true"
         >
           <path d="M7 19a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z" />
+          {status === "Saved" && (
+            <path
+              d="m8.5 12 2.5 2.5 5-5"
+              fill="none"
+              stroke="white"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
         </svg>
       </button>
+    </div>
+  );
+  const visibleItems = items.filter((item) =>
+    item.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <div className="drawingpro">
+      {slot ? createPortal(cloud, slot) : cloud}
       <dialog
+        onClick={(event) => {
+          const dialog = event.currentTarget;
+          if (event.target !== dialog) return;
+          const rect = dialog.getBoundingClientRect();
+          if (
+            event.clientX < rect.left ||
+            event.clientX > rect.right ||
+            event.clientY < rect.top ||
+            event.clientY > rect.bottom
+          )
+            dialog.close();
+        }}
         ref={modal}
         aria-label="DrawingPro Drive"
         onKeyDown={(e) => e.stopPropagation()}
@@ -331,10 +385,17 @@ export function DrivePanel({
         </small>
         {error && <p role="alert">{error}</p>}
         <fieldset disabled={busy || uploading.current}>
+          {busy && (
+            <small role="status">
+              {account ? "Loading drawings…" : "Connecting to Google Drive…"}
+            </small>
+          )}
           {!account ? (
-            <button className="primary" onClick={() => run(login)}>
-              {file ? "Reconnect Google Drive" : "Connect Google Drive"}
-            </button>
+            !busy && (
+              <button className="primary" onClick={() => run(login)}>
+                {file ? "Reconnect Google Drive" : "Connect Google Drive"}
+              </button>
+            )
           ) : (
             <>
               <form
@@ -373,21 +434,21 @@ export function DrivePanel({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <section>
-                {items
-                  .filter((i) =>
-                    i.name.toLowerCase().includes(query.toLowerCase()),
-                  )
-                  .map((item) => (
-                    <button key={item.id} onClick={() => run(() => open(item))}>
-                      {title(item.name)}
-                      <small>
-                        {new Date(item.modifiedTime).toLocaleString()}
-                      </small>
-                    </button>
-                  ))}
-                {!busy && !items.length && (
-                  <small>No saved drawings yet.</small>
+              <section aria-label="Drive drawings">
+                {visibleItems.map((item) => (
+                  <button key={item.id} onClick={() => run(() => open(item))}>
+                    {title(item.name)}
+                    <small>
+                      {new Date(item.modifiedTime).toLocaleString()}
+                    </small>
+                  </button>
+                ))}
+                {!busy && !error && !visibleItems.length && (
+                  <small>
+                    {items.length
+                      ? "No matching drawings."
+                      : "No saved drawings yet."}
+                  </small>
                 )}
               </section>
             </>
