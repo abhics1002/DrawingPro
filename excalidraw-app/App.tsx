@@ -1094,8 +1094,11 @@ const ExcalidrawWrapper = () => {
           refresh={() => forceRefresh((prev) => !prev)}
         />
         <AppWelcomeScreen
-          onCollabDialogOpen={onCollabDialogOpen}
-          isCollabEnabled={isCollabAvailable}
+          openDrive={showDrive ? openDrive : undefined}
+          signedIn={!!driveAccount}
+          startDrawing={() =>
+            excalidrawAPI?.setActiveTool({ type: "freedraw" })
+          }
         />
         <OverwriteConfirmDialog>
           <OverwriteConfirmDialog.Actions.ExportToImage />

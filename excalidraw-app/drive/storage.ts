@@ -10,6 +10,8 @@ export interface Storage {
     id: string | undefined,
     key: string,
   ): Promise<string>;
+  remember?(): void;
+  expiresAt?: number;
   close(): void;
 }
 

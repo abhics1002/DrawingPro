@@ -1,0 +1,70 @@
+.excalidraw .dp-welcome {
+  text-align: center;
+  color: var(--color-on-surface);
+  --ink: #5646bf;
+  max-width: 100%;
+}
+.excalidraw.theme--dark .dp-welcome {
+  --ink: #b9afff;
+}
+.dp-welcome .dp-brand {
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: clamp(32px, 5vw, 48px);
+}
+.dp-welcome h1 {
+  margin: clamp(16px, 4vh, 36px) 0 10px;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: normal;
+}
+.dp-welcome p {
+  margin: 0 auto clamp(18px, 4vh, 32px);
+  max-width: min(90vw, 450px);
+  line-height: 1.55;
+  font-size: 15px;
+  opacity: 0.74;
+}
+.dp-welcome button {
+  display: block;
+  pointer-events: var(--ui-pointerEvents);
+  cursor: pointer;
+  margin: 0 auto;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-radius: 14px;
+  padding: 13px 22px;
+  font: 600 15px system-ui;
+}
+.dp-welcome .dp-continue {
+  background: var(--ink);
+  color: white;
+}
+.theme--dark .dp-welcome .dp-continue {
+  color: #231d40;
+}
+.dp-welcome .dp-continue span {
+  margin-left: 8px;
+}
+.dp-welcome .dp-continue:hover {
+  filter: brightness(1.1);
+}
+.dp-welcome .dp-start {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.dp-welcome .dp-start:hover {
+  text-decoration: underline;
+}
+@media (max-height: 500px) {
+  .dp-welcome h1,
+  .dp-welcome p {
+    display: none;
+  }
+  .dp-welcome .dp-brand {
+    margin-bottom: 12px;
+  }
+}

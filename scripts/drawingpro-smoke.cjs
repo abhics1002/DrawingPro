@@ -19,7 +19,7 @@ const { chromium } = require("playwright");
     await page.route("https://accounts.google.com/gsi/client", (r) =>
       r.fulfill({
         contentType: "text/javascript",
-        body: 'window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({scope:c.scope,access_token:"mock"})})}}}',
+        body: 'window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({scope:c.scope,expires_in:3600,access_token:"mock"})})}}}',
       }),
     );
     await page.route("https://www.googleapis.com/**", async (r) => {
@@ -90,6 +90,12 @@ const { chromium } = require("playwright");
       await page.mouse.move(x + 130, 450, { steps: 8 });
       await page.mouse.up();
     };
+    await page.getByRole("button", { name: "Continue with Google" }).click();
+    await page.getByRole("button", { name: "Logout" }).waitFor();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Open my drawings" }).waitFor();
+    await page.getByRole("button", { name: "Start drawing" }).click();
+    await page.waitForTimeout(500);
     await draw(320);
     const panel = () => page.locator(".dp-launch").click();
     const cloud = page.locator(".dp-launch");
@@ -98,7 +104,7 @@ const { chromium } = require("playwright");
       (await cloud.getAttribute("data-saved")) !== "false"
     )
       throw Error("Expected icon only");
-    await page.getByRole("button", { name: "Sign in with Google" }).click();
+    await panel();
     const list = page.getByRole("region", { name: "Drive drawings" });
     await list.getByText("Drawing 24", { exact: false }).waitFor();
     if (!(await list.evaluate((el) => el.scrollHeight > el.clientHeight)))
@@ -128,7 +134,7 @@ const { chromium } = require("playwright");
     const current = page.locator(".dp-cloud .dp-file");
     await current.getByText("Saved", { exact: true }).waitFor();
     if (
-      !filename.startsWith("Drawing ") ||
+      !filename.startsWith("Rectangle sketch — ") ||
       filename !==
         (await current.locator("strong").textContent()) + ".excalidraw"
     )
@@ -158,6 +164,13 @@ const { chromium } = require("playwright");
     await page.getByRole("button", { name: "Logout" }).click();
     await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
     await current.waitFor({ state: "hidden" });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const login = page.getByRole("button", { name: "Sign in with Google" });
+    await login.click();
+    await page.getByRole("button", { name: "Logout" }).waitFor();
+    await page.clock.fastForward(3601000);
+    await login.waitFor();
+    await page.getByText("Reconnect Google Drive to continue.").waitFor();
   } finally {
     await browser.close();
   }

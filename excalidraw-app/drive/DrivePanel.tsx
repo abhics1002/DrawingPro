@@ -8,7 +8,15 @@ import {
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
-import { connect, Expired, prepareGoogle, googleReady } from "./google";
+import { drawingName } from "./drawingName";
+import {
+  restoreGoogle,
+  forgetGoogle,
+  connect,
+  Expired,
+  prepareGoogle,
+  googleReady,
+} from "./google";
 import { demo, localDemo } from "./storage";
 
 import "./drive.css";
@@ -62,6 +70,7 @@ export function DrivePanel({
   const fail = useCallback(
     (e: unknown) => {
       if (e instanceof Expired) {
+        forgetGoogle(win());
         session.current?.close();
         session.current = null;
         setAccount("");
@@ -135,6 +144,10 @@ export function DrivePanel({
   );
   useEffect(() => {
     const owner = win();
+    if (!demo) {
+      session.current = restoreGoogle(owner);
+      setAccount(session.current?.account || "");
+    }
     const unsubscribe = api.onChange((elements) => {
       if (!target.current) {
         return;
@@ -186,6 +199,17 @@ export function DrivePanel({
     };
   }, [api, active, bind, fingerprint, save, setAccount]);
 
+  useEffect(() => {
+    const storage = session.current;
+    if (!account || !storage?.expiresAt) return;
+    const owner = win();
+    const timerId = owner.setTimeout(() => {
+      if (session.current === storage)
+        fail(new Expired("Reconnect Google Drive to continue."));
+    }, Math.max(0, storage.expiresAt - Date.now()));
+    return () => owner.clearTimeout(timerId);
+  }, [account, fail]);
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
     try {
@@ -222,9 +246,10 @@ export function DrivePanel({
         "Reconnect the original account or detach this drawing first.",
       );
     }
+    storage.remember?.();
     session.current = storage;
     setAccount(storage.account);
-    setStatus(dirty.current ? "Pending" : "");
+    setStatus(dirty.current ? "Pending" : target.current ? "Saved" : "");
     await refresh();
   }
   async function open(file: Drawing) {
@@ -300,6 +325,7 @@ export function DrivePanel({
       return;
     }
     bind(null);
+    forgetGoogle(win());
     session.current?.close();
     session.current = null;
     setAccount("");
@@ -413,11 +439,7 @@ export function DrivePanel({
                       return;
                     }
                     bind({
-                      name: `Drawing ${new Date()
-                        .toISOString()
-                        .slice(0, 19)
-                        .replace("T", " ")
-                        .replace(/:/g, "-")} UTC`,
+                      name: drawingName(api.getSceneElements()),
                       key: win().crypto.randomUUID(),
                       subject: session.current!.subject,
                     });

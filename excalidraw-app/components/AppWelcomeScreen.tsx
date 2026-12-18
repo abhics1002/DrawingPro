@@ -1,82 +1,69 @@
-import { loginIcon } from "@excalidraw/excalidraw/components/icons";
-import { POINTER_EVENTS } from "@excalidraw/common";
-import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { WelcomeScreen } from "@excalidraw/excalidraw/index";
 import React from "react";
 
-import { isExcalidrawPlusSignedUser } from "../app_constants";
+import { demo } from "../drive/storage";
 
-export const AppWelcomeScreen: React.FC<{
-  onCollabDialogOpen: () => any;
-  isCollabEnabled: boolean;
-}> = React.memo((props) => {
-  const { t } = useI18n();
-  let headingContent;
+import "./AppWelcomeScreen.css";
 
-  if (isExcalidrawPlusSignedUser) {
-    headingContent = t("welcomeScreen.app.center_heading_plus")
-      .split(/(Excalidraw\+)/)
-      .map((bit, idx) => {
-        if (bit === "Excalidraw+") {
-          return (
-            <a
-              style={{ pointerEvents: POINTER_EVENTS.inheritFromUI }}
-              href={`${
-                import.meta.env.VITE_APP_PLUS_APP
-              }?utm_source=excalidraw&utm_medium=app&utm_content=welcomeScreenSignedInUser`}
-              key={idx}
-            >
-              Excalidraw+
-            </a>
-          );
-        }
-        return bit;
-      });
-  } else {
-    headingContent = (
-      <>
-        {t("welcomeScreen.app.center_heading")}
-        <br />
-        {t("welcomeScreen.app.center_heading_line2")}
-        <br />
-        {t("welcomeScreen.app.center_heading_line3")}
-      </>
-    );
-  }
-
-  return (
-    <WelcomeScreen>
-      <WelcomeScreen.Hints.MenuHint>
-        {t("welcomeScreen.app.menuHint")}
-      </WelcomeScreen.Hints.MenuHint>
-      <WelcomeScreen.Hints.ToolbarHint />
-      <WelcomeScreen.Hints.HelpHint />
-      <WelcomeScreen.Center>
-        <WelcomeScreen.Center.Logo />
-        <WelcomeScreen.Center.Heading>
-          {headingContent}
-        </WelcomeScreen.Center.Heading>
-        <WelcomeScreen.Center.Menu>
-          <WelcomeScreen.Center.MenuItemLoadScene />
-          <WelcomeScreen.Center.MenuItemHelp />
-          {props.isCollabEnabled && (
-            <WelcomeScreen.Center.MenuItemLiveCollaborationTrigger
-              onSelect={() => props.onCollabDialogOpen()}
+export const AppWelcomeScreen = ({
+  openDrive,
+  signedIn,
+  startDrawing,
+}: {
+  openDrive?: () => void;
+  signedIn: boolean;
+  startDrawing: () => void;
+}) => (
+  <WelcomeScreen>
+    <WelcomeScreen.Center>
+      <div className="dp-welcome">
+        <div className="dp-brand excalifont">
+          <svg
+            width="52"
+            height="52"
+            viewBox="0 0 52 52"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect
+              x="2"
+              y="2"
+              width="48"
+              height="48"
+              rx="15"
+              fill="currentColor"
+              transform="rotate(-5 26 26)"
             />
-          )}
-          {!isExcalidrawPlusSignedUser && (
-            <WelcomeScreen.Center.MenuItemLink
-              href={`${
-                import.meta.env.VITE_APP_PLUS_LP
-              }/plus?utm_source=excalidraw&utm_medium=app&utm_content=welcomeScreenGuest`}
-              shortcut={null}
-              icon={loginIcon}
-            >
-              {t("labels.signUp")}
-            </WelcomeScreen.Center.MenuItemLink>
-          )}
-        </WelcomeScreen.Center.Menu>
-      </WelcomeScreen.Center>
-    </WelcomeScreen>
-  );
-});
+            <path
+              d="M12 35c8-1 16-9 13-11-4-3-11 15 2 11l10-2M20 23l11-11 7 7-10 10-10 3zM29 15l6 6"
+              stroke="#221e39"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          DrawingPro
+        </div>
+        <h1 className="excalifont">What’s on your mind?</h1>
+        <p>
+          {openDrive
+            ? "Sketch here, or pick up where you left off in Google Drive."
+            : "Start a sketch right here in your browser."}
+        </p>
+        {openDrive && (
+          <button className="dp-continue" onClick={openDrive}>
+            {signedIn
+              ? "Open my drawings"
+              : demo
+              ? "Try Drive demo"
+              : "Continue with Google"}
+            <span aria-hidden="true"> →</span>
+          </button>
+        )}
+        <button className="dp-start" onClick={startDrawing}>
+          Start drawing
+        </button>
+      </div>
+    </WelcomeScreen.Center>
+  </WelcomeScreen>
+);

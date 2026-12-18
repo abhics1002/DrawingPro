@@ -18,7 +18,7 @@ Visit http://localhost:3001, draw a shape and click the cloud at the bottom righ
 
 Enable Drive API in Google Cloud. In Google Auth Platform configure Branding, Audience and test users. Under Data Access select openid, userinfo.email and drive.file. Create a Web application OAuth client with JavaScript origins http://localhost and http://localhost:3001. The popup flow needs no redirect URI. For hosted testing register the exact HTTPS origin of a stable preview.
 
-Set VITE_GOOGLE_CLIENT_ID in the repository root .env.local and restart Vite. Only use the public ID ending in .apps.googleusercontent.com. Never use a client secret. Google tokens live in memory. Choose Sign in with Google in the upper-right corner or main menu, then authorize Google Drive. The side dropdown lists existing DrawingPro drawings with search and scrolling. Save or open a drawing to enable autosave. New files get a UTC timestamp in their name. The side panel and desktop footer show the current filename and save status. The cloud turns solid green with a white check after a successful save and gray while changes are pending. Every five seconds, the app uploads only if the drawing changed. Click the cloud to save immediately. Reconnect and save manually after expiry. Logout leaves the drawing visible in Excalidraw and its normal browser storage. For shared machines use separate browser profiles.
+Set VITE_GOOGLE_CLIENT_ID in the repository root .env.local and restart Vite. Only use the public ID ending in .apps.googleusercontent.com. Never use a client secret. DrawingPro keeps the short-lived Google access token in this tab's sessionStorage so refreshing preserves sign-in. If storage is blocked, the token stays in memory. Logout clears the tab session. Google typically grants an hour of access. After expiry, reconnect using the cloud button. This client has no refresh token. Reloading does not automatically reattach a Drive file for overwrites. Choose Sign in with Google in the upper-right corner or main menu, then authorize Google Drive. The side dropdown lists existing DrawingPro drawings with search and scrolling. Save or open a drawing to enable autosave. New files use the most prominent text or frame name, falling back to a description of the shapes, plus a UTC timestamp. This runs locally. Text in filenames is visible to anyone with access to the file listing. The side panel and desktop footer show the current filename and save status. The cloud turns solid green with a white check after a successful save and gray while changes are pending. Every five seconds, the app uploads only if the drawing changed. Click the cloud to save immediately. Reconnect and save manually after expiry. Logout leaves the drawing visible in Excalidraw and its normal browser storage. For shared machines use separate browser profiles.
 
 Drive saves overwrite by file ID. Last accepted write wins. No background or durable offline queue. Clearing the scene or replacing all element IDs detaches autosave. Before native imports, log out first, especially if importing a variant with overlapping IDs. Native import detection is heuristic. Export local work before replacing it. This MVP uses single-request uploads, so very large drawings need further testing.
 
@@ -40,3 +40,29 @@ CHROME_CHANNEL=chrome node scripts/drawingpro-smoke.cjs
 ```
 
 This test intercepts Google Identity Services and Drive traffic, draws two shapes, checks creation and an autosave update, then reads the drawing back. It does not exercise real Google consent or real Drive storage.
+
+## Host on Cloudflare Pages
+
+The cloud workspace branch is local. Use these instructions in its terminal or in a copy of the updated checkout. No GitHub push is required. A normal Pages deployment makes the application publicly accessible. To limit access, configure Cloudflare Access for the production hostname and any preview hostnames. Keep Google Drive permissions separate from site access.
+
+1. In the repository root, use Node 24 and pnpm 11.28.12. Set the public VITE_GOOGLE_CLIENT_ID in the build environment. The cloud workspace already provides it. Never include a Google client secret or a refresh token in Vite variables.
+2. Build from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test:typecheck
+cd excalidraw-app
+VITE_APP_DISABLE_SENTRY=true VITE_APP_ENABLE_TRACKING=false node_modules/.bin/vite build
+```
+
+3. In Cloudflare Workers & Pages, create a Pages project using Direct Upload. Choose a unique project name. Upload only the contents of excalidraw-app/build with index.html at the root. If using the dashboard, zip the contents first. To deploy directly from the workspace instead, authenticate Wrangler with your Cloudflare account and run the following from excalidraw-app. Substitute your unique project name. Choose drawingpro as the production branch when creating the project.
+
+```sh
+npx wrangler login
+npx wrangler pages project create your-drawingpro --production-branch drawingpro
+npx wrangler pages deploy build --project-name your-drawingpro --branch drawingpro
+```
+
+4. In Google Auth Platform → Clients, edit the Web application client used for the build. Add the exact production origin such as https://your-drawingpro.pages.dev to Authorized JavaScript origins. Use no path or trailing slash. Add the custom domain separately if used. Keep the private preview origin if still needed. Enable Google Drive API and add test users under Audience while in testing.
+5. Open the production URL in a normal browser tab. Sign in, save a drawing, reload the tab and open the drawing from Drive. Browser-local drawings from the private preview do not transfer across origins. Export them first or save them to Drive.
+6. For later releases, rebuild and deploy to the same project. Skip project creation. The site hosts static files only. Hosting does not provision a collaboration server or a Google token renewal backend.

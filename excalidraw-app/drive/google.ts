@@ -3,7 +3,12 @@ import type { Drawing, Storage } from "./storage";
 const scope = "https://www.googleapis.com/auth/drive.file";
 const files = "/drive/v3/files";
 const folderMime = "application/vnd.google-apps.folder";
-type Token = { access_token: string; scope: string; error?: string };
+type Token = {
+  expires_in: number;
+  access_token: string;
+  scope: string;
+  error?: string;
+};
 type GoogleWindow = Window & {
   google?: {
     accounts: {
@@ -43,7 +48,7 @@ export async function connect(win: GoogleWindow): Promise<Storage> {
     throw new Error("Reopen the Drive dialog to load Google sign-in.");
   }
   const google = win.google;
-  const token = await new Promise<string>((resolve, reject) => {
+  const response = await new Promise<Token>((resolve, reject) => {
     const cancel = () =>
       reject(new Error("Google connection cancelled or permission missing."));
     google.accounts.oauth2
@@ -52,14 +57,74 @@ export async function connect(win: GoogleWindow): Promise<Storage> {
         scope: `openid email ${scope}`,
         callback: (r) =>
           r.access_token && r.scope?.split(" ").includes(scope)
-            ? resolve(r.access_token)
+            ? resolve(r)
             : cancel(),
         error_callback: cancel,
       })
       .requestAccessToken({ prompt: "select_account" });
   });
+  const token = response.access_token;
+  const expiresAt = Date.now() + Number(response.expires_in) * 1000;
+  const { request, controller } = transport(win, token, expiresAt);
+  try {
+    const profile = await (await request("/oauth2/v3/userinfo")).json();
+    if (!profile.sub || !profile.email) {
+      throw new Error("Google account information unavailable.");
+    }
+    return drive(win, {
+      token,
+      expiresAt,
+      subject: profile.sub,
+      account: profile.email,
+    });
+  } finally {
+    controller.abort();
+  }
+}
+
+type Session = {
+  token: string;
+  expiresAt: number;
+  subject: string;
+  account: string;
+};
+const sessionKey = "drawingpro:google:v1";
+
+export function forgetGoogle(win: Window) {
+  try {
+    win.sessionStorage.removeItem(sessionKey);
+  } catch {
+    // Storage may be blocked in private browsing.
+  }
+}
+
+export function restoreGoogle(win: Window) {
+  try {
+    const data: Session = JSON.parse(
+      win.sessionStorage.getItem(sessionKey) || "null",
+    );
+    if (
+      data &&
+      data.expiresAt > Date.now() &&
+      Number.isFinite(data.expiresAt) &&
+      [data.token, data.account, data.subject].every(
+        (value) => typeof value === "string" && value,
+      )
+    ) {
+      return drive(win, data);
+    }
+  } catch {
+    // Ignore an unreadable tab session.
+  }
+  forgetGoogle(win);
+  return null;
+}
+
+function transport(win: Window, token: string, expiresAt: number) {
   const controller = new AbortController();
   const request = async (path: string, init: RequestInit = {}) => {
+    if (Date.now() >= expiresAt)
+      throw new Expired("Reconnect Google Drive to continue.");
     const response = await win.fetch(`https://www.googleapis.com${path}`, {
       ...init,
       signal: controller.signal,
@@ -75,10 +140,11 @@ export async function connect(win: GoogleWindow): Promise<Storage> {
     }
     return response;
   };
-  const profile = await (await request("/oauth2/v3/userinfo")).json();
-  if (!profile.sub || !profile.email) {
-    throw new Error("Google account information unavailable.");
-  }
+  return { request, controller };
+}
+
+function drive(win: Window, data: Session): Storage {
+  const { request, controller } = transport(win, data.token, data.expiresAt);
   async function list(q: string) {
     const results: Drawing[] = [];
     const params = new URLSearchParams({
@@ -121,8 +187,16 @@ export async function connect(win: GoogleWindow): Promise<Storage> {
     ).id;
   }
   return {
-    account: profile.email,
-    subject: profile.sub,
+    account: data.account,
+    subject: data.subject,
+    expiresAt: data.expiresAt,
+    remember() {
+      try {
+        win.sessionStorage.setItem(sessionKey, JSON.stringify(data));
+      } catch {
+        // Keep the in-memory session if tab storage is disabled.
+      }
+    },
     close: () => controller.abort(),
     list: () => list(tag("app", "drawingpro")),
     read: async (id) =>
