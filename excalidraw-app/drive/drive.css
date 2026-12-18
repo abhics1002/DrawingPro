@@ -150,3 +150,56 @@
 .drawingpro form button {
   flex: none;
 }
+.dp-cloud {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dp-file {
+  display: grid;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.dp-file strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp-file span {
+  opacity: 0.8;
+}
+.dp-cloud .dp-file {
+  max-width: min(22vw, 230px);
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .dp-cloud .dp-file {
+    display: none;
+  }
+}
+.drawingpro[data-theme="dark"] {
+  color: #edecef;
+}
+.drawingpro[data-theme="dark"] dialog {
+  color-scheme: dark;
+  background: #232329;
+  border: 1px solid #42424c;
+}
+.drawingpro[data-theme="dark"] small,
+.drawingpro[data-theme="dark"] .dp-launch[data-saved="false"] {
+  color: #bcbcc9;
+}
+.drawingpro[data-theme="dark"] button:not(.primary, .dp-launch),
+.drawingpro[data-theme="dark"] input {
+  background: #32323b;
+}
+.drawingpro[data-theme="dark"] section button:not(.primary) {
+  background: transparent;
+}
+.drawingpro[data-theme="dark"] button:not(.primary):hover {
+  background: #41414e;
+}
+.drawingpro[data-theme="dark"] [role="alert"] {
+  color: #ffaaa3;
+}

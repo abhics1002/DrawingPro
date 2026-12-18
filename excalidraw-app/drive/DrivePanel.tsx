@@ -23,9 +23,11 @@ export function DrivePanel({
   active,
   buttonRef,
   slot,
+  theme,
   account,
   setAccount,
 }: {
+  theme: "dark" | "light";
   slot: HTMLDivElement | null;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   account: string;
@@ -46,7 +48,6 @@ export function DrivePanel({
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<Drawing[]>([]);
   const [query, setQuery] = useState("");
-  const [name, setName] = useState("");
   const win = () => modal.current!.ownerDocument.defaultView!;
   const fingerprint = useCallback(
     () =>
@@ -259,7 +260,6 @@ export function DrivePanel({
     api.history.clear();
     api.setViewport({ target: scene.elements, fit: "scale-down" });
     setError("");
-    setName(title(file.name));
     bind({
       name: title(file.name),
       id: file.id,
@@ -270,7 +270,6 @@ export function DrivePanel({
   }
   function show() {
     setQuery("");
-    setName(target.current?.name || api.getName());
     const dialog = modal.current!;
     const anchor = dialog.ownerDocument
       .querySelector(".dp-account")
@@ -316,8 +315,15 @@ export function DrivePanel({
   ]
     .filter(Boolean)
     .join(" · ");
+  const fileStatus = (
+    <span className="dp-file" role="status">
+      <strong title={file?.name}>{file?.name || "Current drawing"}</strong>
+      <span>{status || "Not saved to Drive"}</span>
+    </span>
+  );
   const cloud = (
-    <div className="drawingpro dp-cloud">
+    <div className="drawingpro dp-cloud" data-theme={theme}>
+      {(file || account) && fileStatus}
       <button
         ref={buttonRef}
         aria-haspopup="dialog"
@@ -355,7 +361,7 @@ export function DrivePanel({
     item.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
-    <div className="drawingpro">
+    <div className="drawingpro" data-theme={theme}>
       {slot ? createPortal(cloud, slot) : cloud}
       <dialog
         onClick={(event) => {
@@ -402,12 +408,16 @@ export function DrivePanel({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!file) {
-                    if (!name.trim() || !api.getSceneElements().length) {
-                      setError("Add a drawing and a filename first.");
+                    if (!api.getSceneElements().length) {
+                      setError("Draw something before saving.");
                       return;
                     }
                     bind({
-                      name: title(name.trim()),
+                      name: `Drawing ${new Date()
+                        .toISOString()
+                        .slice(0, 19)
+                        .replace("T", " ")
+                        .replace(/:/g, "-")} UTC`,
                       key: win().crypto.randomUUID(),
                       subject: session.current!.subject,
                     });
@@ -416,13 +426,7 @@ export function DrivePanel({
                   modal.current!.close();
                 }}
               >
-                <input
-                  aria-label="Drawing name"
-                  required
-                  disabled={!!file}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                {fileStatus}
                 <button className="primary" type="submit">
                   {demo ? "Save demo" : "Save to Drive"}
                 </button>
@@ -453,7 +457,7 @@ export function DrivePanel({
               </section>
             </>
           )}
-          {(file || account) && <button onClick={detach}>Disconnect</button>}
+          {(file || account) && <button onClick={detach}>Logout</button>}
         </fieldset>
       </dialog>
     </div>

@@ -11,7 +11,8 @@ const { chromium } = require("playwright");
     page.setDefaultTimeout(15000);
     page.on("pageerror", (e) => console.log("err", e.message.slice(0, 200)));
     page.on("dialog", (d) => d.accept());
-    let data,
+    let filename,
+      data,
       creates = 0,
       updates = 0,
       reads = 0;
@@ -52,7 +53,7 @@ const { chromium } = require("playwright");
             ? [
                 {
                   id: "saved",
-                  name: "First sketch.excalidraw",
+                  name: filename,
                   modifiedTime: new Date().toISOString(),
                 },
               ]
@@ -65,6 +66,9 @@ const { chromium } = require("playwright");
       }
       if (url.searchParams.has("uploadType")) {
         creates++;
+        filename = JSON.parse(
+          req.postData().split("\r\n\r\n")[1].split("\r\n--")[0],
+        ).name;
         data = JSON.parse(
           req.postData().split("\r\n\r\n")[2].split("\r\n--")[0],
         );
@@ -77,6 +81,7 @@ const { chromium } = require("playwright");
       waitUntil: "domcontentloaded",
     });
     await page.locator(".dp-launch").waitFor();
+    await page.locator(".excalidraw.theme--dark").first().waitFor();
     await page.waitForTimeout(1500);
     const draw = async (x) => {
       await page.keyboard.press("r");
@@ -114,13 +119,23 @@ const { chromium } = require("playwright");
       dropdown.x < 670
     )
       throw Error(JSON.stringify({ shield, icon, dropdown }));
-    await page.getByLabel("Drawing name").fill("First sketch");
+    if (await page.getByLabel("Drawing name").count())
+      throw Error("Unexpected filename prompt");
     await page.getByText("Save to Drive", { exact: true }).click();
     const saved = page.locator('.dp-launch[data-saved="true"]');
     await saved.waitFor();
     await saved.locator('path[stroke="white"]').waitFor();
+    const current = page.locator(".dp-cloud .dp-file");
+    await current.getByText("Saved", { exact: true }).waitFor();
+    if (
+      !filename.startsWith("Drawing ") ||
+      filename !==
+        (await current.locator("strong").textContent()) + ".excalidraw"
+    )
+      throw Error("Unexpected automatic filename");
     await draw(600);
     await page.locator('.dp-launch[data-saved="false"]').waitFor();
+    await current.getByText("Pending").waitFor();
     await page.clock.fastForward(3500);
     if (updates) throw Error("Saved too early");
     await page.clock.fastForward(1500);
@@ -139,6 +154,10 @@ const { chromium } = require("playwright");
       data.elements.length !== 2
     )
       throw Error("bad roundtrip");
+    await panel();
+    await page.getByRole("button", { name: "Logout" }).click();
+    await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
+    await current.waitFor({ state: "hidden" });
   } finally {
     await browser.close();
   }

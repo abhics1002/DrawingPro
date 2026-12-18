@@ -977,6 +977,7 @@ const ExcalidrawWrapper = () => {
     >
       {showDrive && excalidrawAPI && (
         <DrivePanel
+          theme={editorTheme}
           api={excalidrawAPI}
           active={driveActive}
           buttonRef={driveButton}
