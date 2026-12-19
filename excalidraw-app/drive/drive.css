@@ -350,3 +350,80 @@
   flex: 1;
   min-height: 0;
 }
+.drawingpro dialog.dp-share {
+  inset: 0;
+  margin: auto;
+  width: min(550px, 94vw);
+  max-height: 92dvh;
+  padding: clamp(16px, 4vw, 26px);
+  box-shadow: 0 16px 70px #0005;
+}
+.drawingpro .dp-share::backdrop {
+  background: #09091299;
+}
+.dp-share header b {
+  overflow-wrap: anywhere;
+}
+.dp-share header button {
+  flex: none;
+  font-size: 20px;
+  padding: 4px 10px;
+}
+.dp-share label,
+.dp-url {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+}
+.dp-share label {
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.drawingpro .dp-share input[type="checkbox"] {
+  accent-color: #ada6ff;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  flex: none;
+}
+.dp-url button {
+  flex: none;
+}
+.drawingpro[data-theme="dark"] .dp-share .dp-url input {
+  background: #141418;
+  border: 1px solid #444450;
+}
+.drawingpro[data-theme="dark"] .dp-share .primary {
+  background: #ada6ff;
+  color: #161527;
+}
+.dp-consent {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  width: min(430px, 90vw);
+  padding: 16px;
+  box-sizing: border-box;
+  background: #25252e;
+  color: #fafaff;
+  font: 14px/1.5 system-ui;
+  border: 1px solid #555562;
+  border-radius: 14px;
+  box-shadow: 0 6px 30px #0004;
+}
+.dp-consent p {
+  margin: 0 0 12px;
+}
+.dp-consent button {
+  color: #181825;
+  background: #b9afff;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 13px;
+  margin-right: 8px;
+  cursor: pointer;
+}

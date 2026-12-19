@@ -205,11 +205,11 @@ function drive(win: Window, data: Session): Storage {
           headers: resourceHeaders(id, resourceKey),
         })
       ).blob(),
-    async share(id) {
+    async share(id, enabled) {
       const path = `${files}/${encodeURIComponent(id)}`;
       const info = async () =>
         (
-          await request(`${path}?fields=resourceKey,permissions(type,role)`)
+          await request(`${path}?fields=resourceKey,permissions(id,type,role)`)
         ).json();
       let metadata = await info();
       const existing = metadata.permissions?.find(
@@ -220,6 +220,16 @@ function drive(win: Window, data: Session): Storage {
           "This link already grants broader access. Change it to Viewer in Google Drive first.",
         );
       }
+      if (enabled === false && existing) {
+        if (!existing.id)
+          throw new Error("Manage this permission in Google Drive.");
+        await request(
+          `${path}/permissions/${encodeURIComponent(existing.id)}`,
+          { method: "DELETE" },
+        );
+        return "";
+      }
+      if (!existing && !enabled) return "";
       if (!existing) {
         await request(`${path}/permissions`, {
           method: "POST",

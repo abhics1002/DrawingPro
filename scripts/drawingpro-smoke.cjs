@@ -29,8 +29,15 @@ const { chromium } = require("playwright");
       if (req.headers().authorization !== "Bearer mock") return r.abort();
       const ok = (json) => r.fulfill({ json });
       console.log(req.method(), url.pathname);
+      if (
+        req.method() === "DELETE" &&
+        url.pathname.endsWith("/permissions/anyoneWithLink")
+      ) {
+        permission = null;
+        return ok({});
+      }
       if (url.pathname.endsWith("/permissions")) {
-        permission = req.postDataJSON();
+        permission = { ...req.postDataJSON(), id: "anyoneWithLink" };
         return ok({ id: "anyoneWithLink" });
       }
       if (url.searchParams.get("fields")?.includes("resourceKey"))
@@ -60,6 +67,8 @@ const { chromium } = require("playwright");
           })),
         });
       }
+      if (url.searchParams.get("q")?.includes("creation"))
+        return ok({ files: [] });
       if (req.method() === "GET")
         return ok({
           files: data
@@ -109,7 +118,7 @@ const { chromium } = require("playwright");
     await page.getByRole("button", { name: "Open my drawings" }).waitFor();
     await page.getByRole("button", { name: "Start drawing" }).click();
     await page.waitForTimeout(500);
-    await draw(470);
+    if (creates) throw Error("Empty drawing saved");
     const panel = () => page.locator(".dp-launch").click();
     const cloud = page.locator(".dp-launch");
     if (
@@ -141,7 +150,9 @@ const { chromium } = require("playwright");
       throw Error(JSON.stringify({ shield, icon, dropdown }));
     if (await page.getByLabel("Drawing name").count())
       throw Error("Unexpected filename prompt");
-    await page.getByText("Save to Drive", { exact: true }).click();
+    await search.blur();
+    await draw(470);
+    await page.clock.fastForward(1200);
     const saved = page.locator('.dp-launch[data-saved="true"]');
     await saved.waitFor();
     await saved.locator('path[stroke="white"]').waitFor();
@@ -156,9 +167,9 @@ const { chromium } = require("playwright");
     await draw(760);
     await page.locator('.dp-launch[data-saved="false"]').waitFor();
     await current.getByText("Pending").waitFor();
-    await page.clock.fastForward(3500);
+    await page.clock.fastForward(2200);
     if (updates) throw Error("Saved too early");
-    await page.clock.fastForward(1500);
+    await page.clock.fastForward(2100);
     await saved.waitFor();
     await page.clock.fastForward(5000);
     if (updates !== 1) throw Error("Unchanged document was saved");
@@ -179,7 +190,20 @@ const { chromium } = require("playwright");
     )
       throw Error("bad roundtrip");
     await page.locator(".dp-actions").getByText("Share").click();
-    const link = await page.locator(".dp-link input").inputValue();
+    const share = page.getByRole("dialog", { name: /Share/ });
+    const box = await share.boundingBox();
+    if (
+      !box ||
+      Math.abs(box.x + box.width / 2 - 670) > 2 ||
+      Math.abs(box.y + box.height / 2 - 425) > 2
+    )
+      throw Error("Share dialog off center");
+    const toggle = share.getByRole("checkbox");
+    if (permission) throw Error("Shared without consent");
+    await toggle.click();
+    await share.getByText("Copy link", { exact: true }).click();
+    const link = await page.getByLabel("View-only link").inputValue();
+    await share.getByLabel("Close sharing").click();
     if (
       permission?.role !== "reader" ||
       permission.type !== "anyone" ||
@@ -188,10 +212,34 @@ const { chromium } = require("playwright");
       link.includes("mock")
     )
       throw Error("Invalid share");
+    await page.locator(".dp-actions").getByText("Share").click();
+    await share.getByRole("button", { name: "Copy link" }).waitFor();
+    await page.waitForFunction(
+      () => document.querySelector(".dp-share input").checked,
+    );
+    await toggle.click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(".dp-share input").disabled &&
+        !document.querySelector(".dp-share input").checked,
+    );
+    if (permission) throw Error("Failed to remove viewer access");
+    await toggle.click();
+    await page.waitForFunction(
+      () => document.querySelector(".dp-share input").checked,
+    );
+    await share.getByLabel("Close sharing").click();
     await page.getByText("New drawing", { exact: false }).first().click();
     await page
       .locator(".dp-side button[aria-current=true]")
       .waitFor({ state: "hidden" });
+    await page.clock.fastForward(5500);
+    if (creates !== 1) throw Error("Blank drawing created a file");
+    await page.locator(".excalidraw.theme--dark").first().waitFor();
+    await draw(480);
+    await page.clock.fastForward(1500);
+    await saved.waitFor();
+    if (creates !== 2) throw Error("New drawing did not autosave");
     await page.goto(link, { waitUntil: "domcontentloaded" });
     await page.locator(".dp-view-canvas canvas").first().waitFor();
     if (await page.locator(".dp-launch,.dp-side").count())

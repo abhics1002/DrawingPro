@@ -8,7 +8,7 @@ export interface Storage {
   account: string;
   subject: string;
   list(): Promise<Drawing[]>;
-  share?(id: string): Promise<string>;
+  share?(id: string, enabled?: boolean): Promise<string>;
   read(id: string, resourceKey?: string): Promise<Blob>;
   write(
     data: string,

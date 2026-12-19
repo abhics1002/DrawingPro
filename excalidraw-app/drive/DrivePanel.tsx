@@ -46,6 +46,8 @@ export function DrivePanel({
   active: React.MutableRefObject<boolean>;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
+  const sharing = useRef<HTMLDialogElement>(null);
+  const firstSave = useRef<number | undefined>(undefined);
   const session = useRef<Storage | null>(null);
   const target = useRef<Target | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -75,6 +77,7 @@ export function DrivePanel({
   const fail = useCallback(
     (e: unknown) => {
       if (e instanceof Expired) {
+        sharing.current?.close();
         setLink("");
         forgetGoogle(win());
         session.current?.close();
@@ -139,10 +142,16 @@ export function DrivePanel({
   }, [api, fail]);
   const bind = useCallback(
     (file: Target | null) => {
+      win().clearTimeout(firstSave.current);
       win().clearInterval(timer.current);
       if (file) {
         timer.current = win().setInterval(() => {
-          if (dirty.current) {
+          if (
+            dirty.current &&
+            (file.id ||
+              (!api.getAppState().newElement &&
+                !api.getAppState().editingTextElement))
+          ) {
             void save();
           }
         }, 5_000);
@@ -153,7 +162,7 @@ export function DrivePanel({
       dirty.current = false;
       previous.current = fingerprint();
       ids.current = new Set(api.getSceneElements().map((e) => e.id));
-      setStatus(file ? "Saved" : "");
+      setStatus(file?.id ? "Saved" : file ? "Pending" : "");
     },
     [active, api, fingerprint, save],
   );
@@ -174,8 +183,50 @@ export function DrivePanel({
           if (session.current === restored) fail(e);
         });
     }
-    const unsubscribe = api.onChange((elements) => {
+    // Only start a new Drive file from an empty canvas after user input.
+    // Restoring a local canvas or opening a Drive file must not create a copy.
+    let starting = false;
+    const arm = () => {
+      starting =
+        !!session.current && !target.current && !api.getSceneElements().length;
+    };
+    const stopPointer = api.onPointerDown(arm);
+    owner.addEventListener("paste", arm);
+    const unsubscribe = api.onChange((elements, state) => {
       if (!target.current) {
+        if (
+          !session.current ||
+          state.isLoading ||
+          !api.getSceneElements().length
+        )
+          return;
+        // A new element added over a restored canvas is not a new drawing.
+        const firstShape =
+          state.newElement &&
+          api.getSceneElements().every((el) => el.id === state.newElement?.id);
+        if (!starting && !firstShape) return;
+        starting = false;
+        const initial: Target = {
+          name: drawingName(api.getSceneElements()),
+          subject: session.current.subject,
+          key: owner.crypto.randomUUID(),
+        };
+        bind(initial);
+        dirty.current = true;
+        setStatus("Pending");
+
+        const create = () => {
+          if (target.current !== initial || initial.id || !dirty.current)
+            return;
+          const app = api.getAppState();
+          if (app.newElement || app.editingTextElement) {
+            firstSave.current = owner.setTimeout(create, 500);
+            return;
+          }
+          initial.name = drawingName(api.getSceneElements());
+          void save();
+        };
+        firstSave.current = owner.setTimeout(create, 1000);
         return;
       }
       const next = fingerprint();
@@ -214,6 +265,9 @@ export function DrivePanel({
     owner.addEventListener("online", online);
     owner.addEventListener("beforeunload", warn);
     return () => {
+      stopPointer();
+      owner.removeEventListener("paste", arm);
+      owner.clearTimeout(firstSave.current);
       unsubscribe();
       owner.clearInterval(timer.current);
       owner.removeEventListener("online", online);
@@ -311,10 +365,19 @@ export function DrivePanel({
     api.addFiles(Object.values(scene.files || {}));
     api.updateScene({
       elements: scene.elements,
-      appState: { ...scene.appState, fileHandle: null, selectedElementIds: {} },
+      appState: {
+        ...scene.appState,
+        theme,
+        fileHandle: null,
+        selectedElementIds: {},
+      },
       captureUpdate: CaptureUpdateAction.NEVER,
     });
     api.history.clear();
+    modal.current
+      ?.closest(".excalidraw-app")
+      ?.querySelector<HTMLElement>(".excalidraw")
+      ?.focus();
     api.setViewport({ target: scene.elements, fit: "scale-down" });
     setError("");
     bind({
@@ -380,31 +443,41 @@ export function DrivePanel({
     bind(null);
     api.resetScene({ resetLoadingState: true });
     api.history.clear();
+    modal.current
+      ?.closest(".excalidraw-app")
+      ?.querySelector<HTMLElement>(".excalidraw")
+      ?.focus();
     setQuery("");
     setError("");
     if (win().innerWidth < 900) setCollapsed(true);
   }
-  async function share() {
+  async function share(enabled?: boolean) {
     const storage = session.current;
     const current = target.current;
-    if (!storage?.share || !current?.id || dirty.current || uploading.current) {
-      throw new Error("Save your drawing to Drive before sharing.");
-    }
+    if (dirty.current && !uploading.current) await save();
     if (
-      !win().confirm(
-        `Anyone with this link can view and download “${current.name}” and future changes. Allow viewer access in Google Drive?`,
-      )
-    )
-      return;
-    const url = await storage.share(current.id);
+      !storage?.share ||
+      !current?.id ||
+      dirty.current ||
+      uploading.current ||
+      target.current !== current
+    ) {
+      throw new Error("Save a drawing to Drive before sharing.");
+    }
+    const url = await storage.share(current.id, enabled);
     if (session.current !== storage || target.current !== current) return;
     setLink(url);
     setCopied(false);
+  }
+  async function copyLink() {
     try {
-      await win().navigator.clipboard.writeText(url);
+      await win().navigator.clipboard.writeText(link);
       setCopied(true);
     } catch {
-      // Keep the selectable URL available if clipboard access is blocked.
+      sharing.current
+        ?.querySelector<HTMLInputElement>("input[readonly]")
+        ?.select();
+      setError("Copy the selected link using your browser.");
     }
   }
   const file = target.current;
@@ -496,6 +569,58 @@ export function DrivePanel({
         )}
         {file && <button onClick={detach}>Logout</button>}
       </dialog>
+      <dialog
+        ref={sharing}
+        className="dp-share"
+        aria-labelledby="dp-share-title"
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <header>
+          <b id="dp-share-title">Share “{file?.name || "New drawing"}”</b>
+          <button
+            aria-label="Close sharing"
+            onClick={() => sharing.current?.close()}
+          >
+            ×
+          </button>
+        </header>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!link}
+            disabled={busy || !file?.id || (!!error && !link)}
+            onChange={(e) => {
+              const enabled = e.currentTarget.checked;
+              void run(() => share(enabled));
+            }}
+          />{" "}
+          Anyone with the link can view
+        </label>
+        <div className="dp-url">
+          <input
+            aria-label="View-only link"
+            readOnly
+            value={link}
+            onFocus={(e) => e.target.select()}
+            placeholder={
+              busy ? "Checking Drive access…" : "Enable link sharing above"
+            }
+          />
+          <button
+            className="primary"
+            disabled={!link || busy}
+            onClick={copyLink}
+          >
+            {copied ? "Copied!" : "Copy link"}
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <small>
+          Anyone with the link can view and download the latest saved version.
+          The link doesn’t grant editing access. Uncheck to remove link access
+          in Google Drive.
+        </small>
+      </dialog>
       {account && (
         <aside
           className="dp-side"
@@ -519,24 +644,16 @@ export function DrivePanel({
                 <button
                   ref={shareRef}
                   onClick={() => {
-                    setCollapsed(false);
-                    void run(share);
+                    setLink("");
+                    setCopied(false);
+                    sharing.current?.showModal();
+                    void run(() => share());
                   }}
                 >
                   Share
                 </button>
               )}
             </div>
-            {link && (
-              <label className="dp-link">
-                {copied ? "View-only link copied" : "Copy view-only link"}
-                <input
-                  readOnly
-                  value={link}
-                  onFocus={(e) => e.target.select()}
-                />
-              </label>
-            )}
             {error && <p role="alert">{error}</p>}
             {busy && <small role="status">Working…</small>}
             <form
@@ -558,7 +675,7 @@ export function DrivePanel({
             >
               {fileStatus}
               <button className="primary" type="submit">
-                {demo ? "Save demo" : "Save to Drive"}
+                {status === "Retry" ? "Retry save" : "Save now"}
               </button>
             </form>
             <h3>
