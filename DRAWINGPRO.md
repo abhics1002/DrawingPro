@@ -63,17 +63,25 @@ npx wrangler pages project create your-drawingpro --production-branch drawingpro
 npx wrangler pages deploy build --project-name your-drawingpro --branch drawingpro
 ```
 
-4. In Google Auth Platform → Clients, edit the Web application client used for the build. Add the exact production origin such as https://your-drawingpro.pages.dev to Authorized JavaScript origins. Use no path or trailing slash. Add the custom domain separately if used. Keep the private preview origin if still needed. Enable Google Drive API and add test users under Audience while in testing.
+4. In Google Auth Platform → Clients, edit the Web application client used for the build. Add https://drawingpro.app to Authorized JavaScript origins. Use no path or trailing slash. Keep the private preview origin if still needed. Enable Google Drive API and add test users under Audience while in testing.
 5. Open the production URL in a normal browser tab. Sign in, save a drawing, reload the tab and open the drawing from Drive. Browser-local drawings from the private preview do not transfer across origins. Export them first or save them to Drive.
 6. For later releases, rebuild and deploy to the same project. Skip project creation. The site hosts static files only. Hosting does not provision a collaboration server or a Google token renewal backend.
+
+## Connect drawingpro.app to Cloudflare Pages
+
+1. Deploy the current build to your Pages project using the steps above. For a new Pages deployment, confirm index.html is at the upload root.
+2. Add drawingpro.app as a website in the same Cloudflare account as the Pages project. If it is already active there, skip the DNS migration. Otherwise verify existing DNS records, including mail records, before switching the domain registrar to the two nameservers assigned by Cloudflare. Follow Cloudflare's DNSSEC migration instructions if DNSSEC is enabled. Wait for the zone to become Active.
+3. Under Workers & Pages → your Pages project → Custom domains → Set up a custom domain, enter drawingpro.app. Review the proposed root DNS change and confirm if this is the site you intend to serve at that address. Wait until the domain is Active and the HTTPS certificate works. Browsers enforce HTTPS for .app.
+4. In Google Auth Platform → Clients, add https://drawingpro.app to the web client's Authorized JavaScript origins. Add drawingpro.app under Branding → Authorized domains if required. If a Drive API key is used for anonymous viewing, add https://drawingpro.app/* to the key's allowed websites.
+5. Open https://drawingpro.app in a fresh browser tab, sign in and share a test drawing. Verify the copied link in a separate browser profile. If a www redirect is enabled, preserve the query string so the file ID and resource key reach the viewer.
 
 ## Share a drawing
 
 Save the drawing and wait for the green check. Choose Share to open the centered dialog. Opening it only checks access. Enable Anyone with the link can view, then select Copy link. DrawingPro requests an unlisted, anyone-with-the-link reader permission for that file. The generated URL contains the Drive file ID and resource key when present. Select the URL in the dialog if clipboard access is unavailable. The link opens a separate view-only canvas. Reload to see newer saves. Viewers can download copies. Existing collaborators retain their own permissions. To revoke link access, uncheck the box or set General access to Restricted in Google Drive. Workspace administrators may block link sharing.
 
-Recipients must be able to reach the site hosting DrawingPro. A private cloud preview is owner-only. Create links from your deployed domain for external recipients.
+Share always uses https://drawingpro.app/ with the drawing ID and optional Google Drive resource key, even on localhost or in a private preview. Recipients must be able to reach the production domain. Existing localhost links can be copied again from Share after the update. No new permission is needed for an existing viewer link.
 
-For direct viewing without Google sign-in, enable Google Drive API in Google Cloud and create a browser API key. Restrict the key to Google Drive API and to HTTP referrers for your site (for example https://your-drawingpro.pages.dev/*). Set VITE_GOOGLE_DRIVE_API_KEY in the build environment and rebuild. The key is public in the client bundle. Never put an OAuth secret or service account credential there.
+For direct viewing without Google sign-in, enable Google Drive API in Google Cloud and create a browser API key. Restrict the key to Google Drive API and to HTTP referrers for your site (https://drawingpro.app/*). Set VITE_GOOGLE_DRIVE_API_KEY in the build environment and rebuild. The key is public in the client bundle. Never put an OAuth secret or service account credential there.
 
 Without that key, the viewer can use a signed-in Google session for files accessible to the app. The drive.file scope can limit access for new recipients. They can download the shared file from Drive and open the downloaded copy in the viewer. A downloaded copy does not receive updates.
 

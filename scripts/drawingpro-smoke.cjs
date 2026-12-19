@@ -208,7 +208,7 @@ const { chromium } = require("playwright");
       permission?.role !== "reader" ||
       permission.type !== "anyone" ||
       permission.allowFileDiscovery !== false ||
-      !link.includes("drawing=saved&resourcekey=file-key") ||
+      link !== "https://drawingpro.app/?drawing=saved&resourcekey=file-key" ||
       link.includes("mock")
     )
       throw Error("Invalid share");
@@ -240,11 +240,14 @@ const { chromium } = require("playwright");
     await page.clock.fastForward(1500);
     await saved.waitFor();
     if (creates !== 2) throw Error("New drawing did not autosave");
-    await page.goto(link, { waitUntil: "domcontentloaded" });
+    // Exercise the viewer locally without sending test data to the public site.
+    const editor = new URL("/", page.url());
+    const viewer = new URL(new URL(link).search, editor);
+    await page.goto(viewer.href, { waitUntil: "domcontentloaded" });
     await page.locator(".dp-view-canvas canvas").first().waitFor();
     if (await page.locator(".dp-launch,.dp-side").count())
       throw Error("Viewer mounted editor");
-    await page.goto(new URL("/", link).href, { waitUntil: "domcontentloaded" });
+    await page.goto(editor.href, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Logout" }).click();
     await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
     await current.waitFor({ state: "hidden" });

@@ -242,7 +242,7 @@ function drive(win: Window, data: Session): Storage {
         });
         metadata = await info();
       }
-      const url = new URL(win.location.pathname, win.location.origin);
+      const url = new URL("https://drawingpro.app/");
       url.searchParams.set("drawing", id);
       if (metadata.resourceKey)
         url.searchParams.set("resourcekey", metadata.resourceKey);
