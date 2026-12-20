@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+            width="52"
+            height="52"
+            viewBox="0 0 52 52"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect
+              x="2"
+              y="2"
+              width="48"
+              height="48"
+              rx="15"
+              fill="#bcb1ff"
+              transform="rotate(-5 26 26)"
+            />
+            <path
+              d="M12 35c8-1 16-9 13-11-4-3-11 15 2 11l10-2M20 23l11-11 7 7-10 10-10 3zM29 15l6 6"
+              stroke="#221e39"
+              stroke-width="2.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
