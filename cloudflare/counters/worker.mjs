@@ -41,14 +41,40 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const event = request.headers.get("X-DrawingPro-Count");
+    const reject = (reason) =>
+      new Response(reason, {
+        status: 400,
+        headers: { "Cache-Control": "no-store" },
+      });
+    if (url.href !== "https://drawingpro.app/_counts/event")
+      return reject("Invalid URL");
+    if (request.method !== "POST") return reject("Expected POST");
+    const origin = request.headers.get("Origin");
+    const site = request.headers.get("Sec-Fetch-Site");
+    // A no-referrer POST may serialize Origin as "null".
     if (
-      url.href !== "https://drawingpro.app/_counts/event" ||
-      request.method !== "POST" ||
-      request.body !== null ||
-      request.headers.get("origin") !== url.origin ||
-      !["pageview", "login", "drawing"].includes(event)
-    ) {
-      return new Response(null, { status: 400 });
+      (site !== null && site !== "same-origin") ||
+      (origin !== url.origin &&
+        !((origin === null || origin === "null") && site === "same-origin"))
+    )
+      return reject("Expected same-origin request");
+    if (!["pageview", "login", "drawing"].includes(event)) {
+      return reject("Invalid X-DrawingPro-Count");
+    }
+    // Workers can present a zero-byte POST as a readable stream.
+    if (request.body !== null) {
+      const reader = request.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value.byteLength) return reject("Expected empty body");
+        }
+      } catch {
+        return reject("Unreadable body");
+      } finally {
+        reader.releaseLock();
+      }
     }
     if (
       request.headers.get("DNT") === "1" ||

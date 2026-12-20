@@ -31,6 +31,7 @@ async function post(event, extra = {}, body = null) {
     },
     body,
   });
+  if (extra.origin === null) request.headers.delete("origin");
   request.cf = { country: "US" };
   return (await worker.fetch(request, env)).status;
 }
@@ -53,5 +54,21 @@ assert.deepEqual(
     ["login", "all", 1],
     ["pageview", "all", 2],
   ],
+);
+const same = { "Sec-Fetch-Site": "same-origin" };
+assert.equal(await post("login", {}, ""), 204);
+assert.equal(await post("login", { ...same, origin: "null" }, ""), 204);
+assert.equal(await post("login", { ...same, origin: null }), 204);
+assert.equal(await post("login", { origin: "null" }), 400);
+assert.equal(await post("login", { origin: null }), 400);
+assert.equal(
+  await post("login", { ...same, origin: "https://example.org" }),
+  400,
+);
+assert.equal(await post("login", { "Sec-Fetch-Site": "cross-site" }), 400);
+assert.equal(await post("login", { "Content-Length": "0" }, "x"), 400);
+assert.equal(
+  db.prepare("SELECT total FROM counts WHERE metric='login'").get().total,
+  4,
 );
 console.log("Counter checks passed");
