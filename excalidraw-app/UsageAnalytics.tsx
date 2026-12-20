@@ -4,6 +4,25 @@ const id = import.meta.env.VITE_GA4_MEASUREMENT_ID;
 const preference = "drawingpro:analytics";
 type AnalyticsWindow = Window & { dataLayer?: IArguments[] };
 
+let recordDrawing: (() => void) | undefined;
+
+// Record one completed drawing interaction per editor page after consent.
+export function useDrawingAnalytics() {
+  const pending = useRef<string | null>(null);
+  return (candidate?: string, committed?: (id: string) => boolean) => {
+    if (!recordDrawing) return;
+    if (candidate) {
+      pending.current = candidate;
+    } else if (pending.current) {
+      if (committed?.(pending.current)) {
+        recordDrawing();
+        recordDrawing = undefined;
+      }
+      pending.current = null;
+    }
+  };
+}
+
 function enable(owner: AnalyticsWindow, viewer: boolean) {
   const doc = owner.document;
   if (doc.getElementById("drawingpro-ga")) return;
@@ -30,6 +49,7 @@ function enable(owner: AnalyticsWindow, viewer: boolean) {
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   });
+  if (!viewer) recordDrawing = () => gtag("event", "drawing_started");
   doc.head.appendChild(script);
 }
 
@@ -69,8 +89,8 @@ export function UsageAnalytics({ viewer }: { viewer: boolean }) {
         <aside className="dp-consent" aria-label="Usage analytics">
           <p>
             Allow Google Analytics cookies to measure how many people use
-            DrawingPro and how long they stay active? Clear site data to reset
-            your choice.
+            DrawingPro, how long they stay active and whether they draw? Clear
+            site data to reset your choice.
           </p>
           <button onClick={() => choose(false)}>Decline</button>
           <button onClick={() => choose(true)}>Allow analytics</button>
