@@ -4,6 +4,7 @@ import { registerSW } from "virtual:pwa-register";
 
 import "../excalidraw-app/sentry";
 
+import { count } from "./count";
 import { SharedDrawing } from "./drive/SharedDrawing";
 import ExcalidrawApp from "./App";
 
@@ -14,6 +15,7 @@ window.__EXCALIDRAW_SHA__ = import.meta.env.VITE_APP_GIT_SHA;
 const rootElement = document.getElementById("root")!;
 const root = createRoot(rootElement);
 registerSW();
+count(rootElement.ownerDocument.defaultView!, "pageview");
 const params = new URLSearchParams(rootElement.ownerDocument.location.search);
 root.render(
   <StrictMode>

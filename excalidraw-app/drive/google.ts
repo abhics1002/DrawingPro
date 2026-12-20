@@ -1,3 +1,5 @@
+import { count } from "../count";
+
 import type { Drawing, Storage } from "./storage";
 
 const scope = "https://www.googleapis.com/auth/drive.file";
@@ -71,6 +73,7 @@ export async function connect(win: GoogleWindow): Promise<Storage> {
     if (!profile.sub || !profile.email) {
       throw new Error("Google account information unavailable.");
     }
+    count(win, "login");
     return drive(win, {
       token,
       expiresAt,
@@ -284,7 +287,9 @@ function drive(win: Window, data: Session): Storage {
           body,
         },
       );
-      return (await created.json()).id;
+      const result = await created.json();
+      if (result.id) count(win, "drawing");
+      return result.id;
     },
   };
 }

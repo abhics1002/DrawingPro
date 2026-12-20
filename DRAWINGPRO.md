@@ -87,7 +87,7 @@ Without that key, the viewer can use a signed-in Google session for files access
 
 ## Traffic reporting
 
-DrawingPro runs without Google Analytics or a consent banner. It sends no drawing activity or engagement events. Use the existing Cloudflare traffic dashboard for aggregate requests and visits. These can include bots and repeated visits. Review any separately configured Cloudflare browser beacons or tag managers before deployment.
+DrawingPro uses first-party daily counters for pageviews, broad browser/device/country statistics, new Drive files and successful sign-ins. Cloudflare provides request totals and server performance metrics. Google Analytics remains disabled. See [counter setup](cloudflare/counters/SETUP.md) for the required Worker route, D1 binding, reporting query and privacy limits.
 
 ## Secure a Cloudflare Pages deployment
 
