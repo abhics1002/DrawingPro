@@ -100,7 +100,6 @@ import Collab, {
   userToFollowAtom,
 } from "./collab/Collab";
 import { AppFooter } from "./components/AppFooter";
-import { useDrawingAnalytics } from "./UsageAnalytics";
 import { DrivePanel } from "./drive/DrivePanel";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
@@ -736,22 +735,11 @@ const ExcalidrawWrapper = () => {
     };
   }, [excalidrawAPI]);
 
-  const trackDrawing = useDrawingAnalytics();
   const onChange = (
     elements: readonly OrderedExcalidrawElement[],
     appState: AppState,
     files: BinaryFiles,
   ) => {
-    trackDrawing(
-      appState.editingTextElement?.id ?? appState.newElement?.id,
-      (id) =>
-        elements.some(
-          (el) =>
-            el.id === id &&
-            !el.isDeleted &&
-            (el.type !== "text" || !!el.text.trim()),
-        ),
-    );
     if (collabAPI?.isCollaborating()) {
       collabAPI.syncElements(elements);
     }

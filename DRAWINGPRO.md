@@ -85,14 +85,9 @@ For direct viewing without Google sign-in, enable Google Drive API in Google Clo
 
 Without that key, the viewer can use a signed-in Google session for files accessible to the app. The drive.file scope can limit access for new recipients. They can download the shared file from Drive and open the downloaded copy in the viewer. A downloaded copy does not receive updates.
 
-## Optional Google Analytics 4
+## Traffic reporting
 
-1. Visit https://analytics.google.com/ and select Start measuring, or Admin → Create → Account. Create a GA4 property named DrawingPro and choose your reporting time zone.
-2. Under Admin → Data streams, choose Web. Enter your hosted URL and a stream name. Turn off Enhanced measurement to avoid collecting extra interactions, including search terms and outbound URLs.
-3. Create the stream and copy its Measurement ID beginning with G-. Set VITE_GA4_MEASUREMENT_ID to that value in the build environment before running Vite. For a local build you can use the repository root .env.local. Rebuild and redeploy. No extra script tag is required.
-4. Open the site, accept analytics and check Reports → Realtime. In Reports → Engagement → Pages and screens, review Active users and Average engagement time per active user. If your report collection differs, use Explore with those metrics and Page path. The app supplies / and /viewer as generic paths.
-5. To estimate how many visitors actually draw, open Explore → Free form. Add Event name as the row dimension, Total users as the metric and filter Event name to exactly drawing_started. The editor sends this event once per page after a consenting visitor finishes a shape or edits text. The event has no drawing content or file identifiers. Event count can include repeat visits. Total users counts GA browser identities and cannot guarantee unique humans.
-6. Leave the variable unset to disable analytics. The tag loads only after consent. Counts are estimates for participating browsers. Active time measures foreground engagement, not time spent moving the pen. Clear the drawingpro:analytics preference in browser storage to choose again. Avoid clearing other site data if you have local drawings.
+DrawingPro runs without Google Analytics or a consent banner. It sends no drawing activity or engagement events. Use the existing Cloudflare traffic dashboard for aggregate requests and visits. These can include bots and repeated visits. Review any separately configured Cloudflare browser beacons or tag managers before deployment.
 
 ## Secure a Cloudflare Pages deployment
 

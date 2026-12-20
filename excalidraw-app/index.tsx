@@ -4,7 +4,6 @@ import { registerSW } from "virtual:pwa-register";
 
 import "../excalidraw-app/sentry";
 
-import { UsageAnalytics } from "./UsageAnalytics";
 import { SharedDrawing } from "./drive/SharedDrawing";
 import ExcalidrawApp from "./App";
 
@@ -23,6 +22,5 @@ root.render(
     ) : (
       <ExcalidrawApp />
     )}
-    <UsageAnalytics viewer={params.has("drawing")} />
   </StrictMode>,
 );

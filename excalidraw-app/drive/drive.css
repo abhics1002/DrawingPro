@@ -399,31 +399,3 @@
   background: #ada6ff;
   color: #161527;
 }
-.dp-consent {
-  position: fixed;
-  bottom: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100;
-  width: min(430px, 90vw);
-  padding: 16px;
-  box-sizing: border-box;
-  background: #25252e;
-  color: #fafaff;
-  font: 14px/1.5 system-ui;
-  border: 1px solid #555562;
-  border-radius: 14px;
-  box-shadow: 0 6px 30px #0004;
-}
-.dp-consent p {
-  margin: 0 0 12px;
-}
-.dp-consent button {
-  color: #181825;
-  background: #b9afff;
-  border: none;
-  border-radius: 8px;
-  padding: 9px 13px;
-  margin-right: 8px;
-  cursor: pointer;
-}

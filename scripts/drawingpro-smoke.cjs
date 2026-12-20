@@ -9,6 +9,17 @@ const { chromium } = require("playwright");
       viewport: { width: 1340, height: 850 },
     });
     page.setDefaultTimeout(15000);
+    const analytics = [];
+    await page.route(
+      /^https:\/\/([^/]+\.)?(googletagmanager|google-analytics|simpleanalyticscdn)\.com\//,
+      (route) => {
+        analytics.push(new URL(route.request().url()).hostname);
+        return route.abort();
+      },
+    );
+    await page.addInitScript(() => {
+      localStorage.setItem("drawingpro:analytics", "yes");
+    });
     page.on("pageerror", (e) => console.log("err", e.message.slice(0, 200)));
     page.on("dialog", (d) => d.accept());
     let permission,
@@ -103,6 +114,8 @@ const { chromium } = require("playwright");
       waitUntil: "domcontentloaded",
     });
     await page.locator(".dp-launch").waitFor();
+    if (await page.locator(".dp-consent").count())
+      throw Error("Unexpected analytics banner");
     await page.locator(".excalidraw.theme--dark").first().waitFor();
     await page.waitForTimeout(1500);
     const draw = async (x) => {
@@ -258,6 +271,7 @@ const { chromium } = require("playwright");
     await page.clock.fastForward(3601000);
     await login.waitFor();
     await page.locator(".dp-side").waitFor({ state: "hidden" });
+    if (analytics.length) throw Error("Unexpected analytics requests");
   } finally {
     await browser.close();
   }
