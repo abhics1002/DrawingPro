@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>About DrawingPro — A whiteboard for Google Drive</title>
+    <meta
+      name="description"
+      content="Draw diagrams in your browser, autosave to your own Google Drive and share a view-only link."
+    />
+    <link rel="icon" href="/drawingpro.svg" />
+    <link rel="canonical" href="https://drawingpro.app/about/" />
+    <style>
+      @font-face {
+        font-family: Sketch;
+        src: url(/Virgil.woff2);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #131317;
+        color: #f6f5fc;
+        font: 16px/1.6 system-ui;
+      }
+      main,
+      header,
+      footer {
+        width: min(1100px, 89%);
+        margin: auto;
+      }
+      a {
+        color: #bcb1ff;
+        text-underline-offset: 5px;
+      }
+      header,
+      footer,
+      header a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      header,
+      footer {
+        padding: 25px 0;
+      }
+      header a {
+        text-decoration: none;
+        font-weight: 600;
+      }
+      header a:first-child {
+        font-size: 21px;
+        letter-spacing: -1px;
+        color: inherit;
+      }
+      section {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+        gap: 5%;
+        padding: clamp(44px, 9vh, 105px) 0;
+      }
+      h1 {
+        font-size: clamp(46px, 6vw, 78px);
+        line-height: 1.04;
+        letter-spacing: -0.06em;
+        margin: 0;
+      }
+      em {
+        font: 1em Sketch;
+        color: #bcafff;
+        letter-spacing: -0.04em;
+      }
+      p,
+      footer {
+        color: #b8b7c6;
+      }
+      section p {
+        font-size: 18px;
+        max-width: 430px;
+        margin: 24px 0 32px;
+      }
+      .cta {
+        display: inline-block;
+        background: #bcafff;
+        color: #211d36;
+        text-decoration: none;
+        font-weight: 700;
+        padding: 13px 24px;
+        border-radius: 13px;
+      }
+      .cta:hover {
+        background: #d5ccff;
+      }
+      svg {
+        width: 100%;
+        background: radial-gradient(#3a3846 1px, transparent 1.4px) 0 0/20px
+          20px;
+        font: 25px Sketch;
+      }
+      article {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5%;
+        padding: 36px 0;
+        border-block: 1px solid #34343e;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 0;
+        letter-spacing: -0.5px;
+      }
+      article p {
+        margin: 8px 0;
+      }
+      footer {
+        font-size: 14px;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 760px) {
+        section,
+        article {
+          grid-template-columns: 1fr;
+          gap: 22px;
+        }
+        svg {
+          max-width: 470px;
+          margin: auto;
+        }
+        header a {
+          font-size: 14px;
+        }
+        section {
+          padding: 32px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a href="/"
+        ><img
+          width="36"
+          height="36"
+          src="/drawingpro.svg"
+          alt=""
+        />DrawingPro</a
+      ><a href="/">Open canvas →</a>
+    </header>
+    <main>
+      <section>
+        <div>
+          <h1>Think it<br /><em>through.</em></h1>
+          <p>
+            Sketch a system, map a process or explain an idea on a whiteboard
+            that saves to your Google Drive.
+          </p>
+          <a class="cta" href="/">Start drawing →</a>
+        </div>
+        <svg
+          viewBox="0 0 500 360"
+          role="img"
+          aria-label="Hand-drawn flowchart showing how an idea becomes a sketch you can share or refine"
+        >
+          <g
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            stroke-width="3"
+            fill="none"
+          >
+            <path
+              d="M42 68Q48 60 144 63Q155 65 154 126Q155 137 45 133Q34 132 39 70Z"
+              stroke="#ffda80"
+              fill="#392f26"
+            />
+            <path
+              d="M259 101Q347 24 352 25L445 97L350 172Z"
+              stroke="#c0b1ff"
+              fill="#302949"
+            />
+            <path
+              d="M174 101Q203 96 240 100L226 89M240 100L225 110M347 186Q343 211 350 238L337 225M350 238L360 219"
+              stroke="#e3dfff"
+            />
+            <path
+              d="M356 253C460 250 466 332 350 329C239 327 246 253 356 253Z"
+              stroke="#85e8c0"
+              fill="#193a33"
+            />
+            <path
+              d="M280 141C199 242 78 226 91 152L79 169M91 152L101 170"
+              stroke="#ff9fa6"
+            />
+            <path
+              d="M449 60l13 -14m-2 31 19 -4m-42 -26 4 -18"
+              stroke="#ffda80"
+            />
+          </g>
+          <g text-anchor="middle" fill="#f5f2fa">
+            <text x="97" y="107">Sketch</text>
+            <text x="350" y="107">Ready?</text>
+            <text x="350" y="300">Share</text>
+            <text x="393" y="214" fill="#85e8c0">yes</text>
+            <text x="175" y="249" fill="#ff9fa6" transform="rotate(-8 175 249)">
+              one more idea
+            </text>
+          </g>
+        </svg>
+      </section>
+      <article>
+        <div>
+          <h2>Draw without an account</h2>
+          <p>
+            Start with a blank canvas. Connect shapes, add labels or draw
+            freehand right in your browser.
+          </p>
+        </div>
+        <div>
+          <h2>Keep it in your Drive</h2>
+          <p>
+            Connect Google Drive before you start. Your first stroke creates a
+            file, and edits save automatically.
+          </p>
+        </div>
+        <div>
+          <h2>Share a view-only link</h2>
+          <p>
+            Anyone with the link can view and download the latest save without
+            signing in. Turn off link access whenever you like.
+          </p>
+        </div>
+      </article>
+    </main>
+    <footer>
+      <a href="https://drawingpro.app/">drawingpro.app</a
+      ><a href="mailto:hello@drawingpro.app">hello@drawingpro.app</a>
+    </footer>
+  </body>
+</html>

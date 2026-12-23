@@ -415,6 +415,7 @@ const ExcalidrawWrapper = () => {
   const [driveSlot, setDriveSlot] = useState<HTMLDivElement | null>(null);
   const driveShare = useRef<HTMLButtonElement>(null);
   const driveButton = useRef<HTMLButtonElement>(null);
+  const [driveCollapsed, setDriveCollapsed] = useState(false);
   const [driveAccount, setDriveAccount] = useState("");
   const showDrive =
     !!excalidrawAPI &&
@@ -978,6 +979,8 @@ const ExcalidrawWrapper = () => {
     >
       {showDrive && excalidrawAPI && (
         <DrivePanel
+          collapsed={driveCollapsed}
+          setCollapsed={setDriveCollapsed}
           theme={editorTheme}
           api={excalidrawAPI}
           active={driveActive}
@@ -1047,6 +1050,20 @@ const ExcalidrawWrapper = () => {
           }
         }}
       >
+        {showDrive && driveAccount && driveCollapsed && (
+          <Region area="top-left">
+            <Region.Item>
+              <button
+                className="dp-reopen"
+                title="Open drawings"
+                aria-label="Open drawings"
+                onClick={() => setDriveCollapsed(false)}
+              >
+                »
+              </button>
+            </Region.Item>
+          </Region>
+        )}
         {collabAPI && isCollabAvailable && (
           <Region area="top-right">
             {showDrive && (

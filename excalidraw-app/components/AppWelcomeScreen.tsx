@@ -47,7 +47,7 @@ export const AppWelcomeScreen = ({
         <h1 className="excalifont">What’s on your mind?</h1>
         <p>
           {openDrive
-            ? "Sketch here, or pick up where you left off in Google Drive."
+            ? "Draw diagrams, save automatically to Google Drive and share a view-only link."
             : "Start a sketch right here in your browser."}
         </p>
         {openDrive && (
@@ -63,6 +63,9 @@ export const AppWelcomeScreen = ({
         <button className="dp-start" onClick={startDrawing}>
           Start drawing
         </button>
+        <a className="dp-about" href="/about/">
+          About DrawingPro ↗
+        </a>
       </div>
     </WelcomeScreen.Center>
   </WelcomeScreen>

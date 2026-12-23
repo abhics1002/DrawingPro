@@ -43,10 +43,5 @@ export function drawingName(elements: readonly ExcalidrawElement[]) {
     .slice(0, 60)
     .join("")
     .trim();
-  const stamp = new Date()
-    .toISOString()
-    .slice(0, 19)
-    .replace("T", " ")
-    .replace(/:/g, "-");
-  return `${title} — ${stamp} UTC`;
+  return title;
 }

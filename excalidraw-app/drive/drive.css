@@ -86,14 +86,14 @@
   background: transparent;
 }
 .drawingpro header,
-.drawingpro form {
+.drawingpro .dp-save-status {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 18px;
 }
-.drawingpro form {
+.drawingpro .dp-save-status {
   font-size: 14px;
 }
 .drawingpro fieldset {
@@ -219,7 +219,10 @@
 [data-theme="dark"] .dp-side {
   background: #222229;
 }
-.dp-side header b {
+.dp-side .dp-home {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
   letter-spacing: -0.6px;
 }
 .dp-side fieldset {
@@ -242,10 +245,10 @@
   flex: 1;
   font-weight: 600;
 }
-.dp-side form {
+.dp-side .dp-save-status {
   padding: 8px 0;
 }
-.dp-side form button {
+.dp-side .dp-save-status button {
   padding: 8px;
   font-size: 12px;
 }
@@ -398,4 +401,30 @@
 .drawingpro[data-theme="dark"] .dp-share .primary {
   background: #ada6ff;
   color: #161527;
+}
+
+.dp-side footer a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.dp-side footer a:hover,
+.dp-side .dp-home:hover {
+  color: var(--color-primary, #9488fa);
+}
+.dp-side .dp-save-status .dp-file {
+  min-width: 0;
+  max-width: 100%;
+}
+.excalidraw .dp-reopen {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--border-radius-lg);
+  border: 0;
+  color: var(--color-on-surface);
+  background: var(--color-surface-low);
+  font: 600 19px system-ui;
+  cursor: pointer;
+}
+.excalidraw .dp-reopen:hover {
+  background: var(--color-primary-light);
 }

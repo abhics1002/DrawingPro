@@ -1,11 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Excalidraw, loadFromBlob } from "@excalidraw/excalidraw";
-import {
-  connect,
-  prepareGoogle,
-  restoreGoogle,
-  resourceHeaders,
-} from "./google";
+import { resourceHeaders } from "./google";
 
 type Scene = Awaited<ReturnType<typeof loadFromBlob>>;
 
@@ -14,7 +9,7 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
   const root = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<Scene>();
   const [message, setMessage] = useState("Loading drawing…");
-  const [ready, setReady] = useState(false);
+
   const id = params.get("drawing") || "";
   const key = params.get("resourcekey") || "";
   const valid = /^[\w-]+$/.test(id) && /^[\w-]*$/.test(key);
@@ -29,69 +24,47 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
       return;
     }
     const owner = root.current!.ownerDocument.defaultView!;
-    const storage = restoreGoogle(owner);
+
     const controller = new AbortController();
     const load = async () => {
       const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY;
-      if (apiKey) {
-        const response = await owner.fetch(
-          `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(
-            apiKey,
-          )}`,
-          {
-            signal: controller.signal,
-            headers: resourceHeaders(id, key),
-            credentials: "omit",
-          },
-        );
-        if (response.ok) return response.blob();
-      }
-      return storage?.read(id, key);
+      const response = await owner.fetch(
+        apiKey
+          ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(
+              apiKey,
+            )}`
+          : "/_drawing",
+        {
+          signal: controller.signal,
+          headers: apiKey
+            ? resourceHeaders(id, key)
+            : { "X-Drawing-Id": id, "X-Drawing-Key": key },
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: apiKey ? "origin" : "no-referrer",
+        },
+      );
+      if (
+        !response.ok ||
+        response.headers.get("content-type")?.includes("text/html")
+      )
+        throw new Error();
+      return loadFromBlob(await response.blob(), null, null);
     };
     load()
-      .then(async (blob) => {
-        if (blob) setScene(await loadFromBlob(blob, null, null));
-        else
-          setMessage("Sign in to view this drawing or open a downloaded copy.");
+      .then((drawing) => {
+        if (!controller.signal.aborted) setScene(drawing);
       })
-      .catch(() =>
-        setMessage(
-          "Unable to read this drawing. Check the link and Drive permissions.",
-        ),
-      )
-      .finally(() => {
-        if (
-          !controller.signal.aborted &&
-          import.meta.env.VITE_GOOGLE_CLIENT_ID
-        ) {
-          prepareGoogle(owner)
-            .then(() => setReady(true))
-            .catch(() => setReady(false));
-        }
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setMessage(
+            "This drawing couldn’t be opened. Check that link sharing is still enabled or open a downloaded copy.",
+          );
       });
-    return () => {
-      controller.abort();
-      storage?.close();
-    };
+    return () => controller.abort();
   }, [id, key, valid]);
 
-  async function signIn() {
-    setReady(false);
-    try {
-      const storage = await connect(root.current!.ownerDocument.defaultView!);
-      try {
-        setScene(await loadFromBlob(await storage.read(id, key), null, null));
-      } finally {
-        storage.close();
-      }
-    } catch {
-      setMessage(
-        "Google couldn’t open this file. Check access or download it from Drive and open it below.",
-      );
-    } finally {
-      setReady(true);
-    }
-  }
   return (
     <div ref={root} className="dp-viewer">
       <header>
@@ -120,7 +93,6 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
           <p role="status">{message}</p>
           {valid && (
             <>
-              {ready && <button onClick={signIn}>Continue with Google</button>}
               <a href={download.href} target="_blank" rel="noreferrer">
                 Download from Google Drive
               </a>

@@ -24,7 +24,10 @@ import "./drive.css";
 import type { Drawing, Storage } from "./storage";
 
 type Target = { name: string; id?: string; key: string; subject: string };
-const title = (name: string) => name.replace(/\.excalidraw$/i, "");
+const title = (name: string) =>
+  name
+    .replace(/\.excalidraw$/i, "")
+    .replace(/ — \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2} UTC$/, "");
 
 export function DrivePanel({
   api,
@@ -35,7 +38,11 @@ export function DrivePanel({
   theme,
   account,
   setAccount,
+  collapsed,
+  setCollapsed,
 }: {
+  collapsed: boolean;
+  setCollapsed: (value: boolean) => void;
   theme: "dark" | "light";
   slot: HTMLDivElement | null;
   shareRef: React.RefObject<HTMLButtonElement | null>;
@@ -60,7 +67,7 @@ export function DrivePanel({
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<Drawing[]>([]);
   const [query, setQuery] = useState("");
-  const [collapsed, setCollapsed] = useState(false);
+
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const win = () => modal.current!.ownerDocument.defaultView!;
@@ -483,14 +490,16 @@ export function DrivePanel({
   const file = target.current;
   const label = [
     demo ? "Drive demo" : "Google Drive",
-    file?.name,
+    file && title(file.name),
     status || "Not saved",
   ]
     .filter(Boolean)
     .join(" · ");
   const fileStatus = (
     <span className="dp-file" role="status">
-      <strong title={file?.name}>{file?.name || "Current drawing"}</strong>
+      <strong title={file ? title(file.name) : undefined}>
+        {file ? title(file.name) : "Current drawing"}
+      </strong>
       <span>{status || "Not saved to Drive"}</span>
     </span>
   );
@@ -531,7 +540,7 @@ export function DrivePanel({
     </div>
   );
   const visibleItems = items.filter((item) =>
-    item.name.toLowerCase().includes(query.trim().toLowerCase()),
+    title(item.name).toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <div className="drawingpro" data-theme={theme}>
@@ -576,7 +585,9 @@ export function DrivePanel({
         onKeyDown={(e) => e.stopPropagation()}
       >
         <header>
-          <b id="dp-share-title">Share “{file?.name || "New drawing"}”</b>
+          <b id="dp-share-title">
+            Share “{file ? title(file.name) : "New drawing"}”
+          </b>
           <button
             aria-label="Close sharing"
             onClick={() => sharing.current?.close()}
@@ -616,9 +627,9 @@ export function DrivePanel({
         </div>
         {error && <p role="alert">{error}</p>}
         <small>
-          Anyone with the link can view and download the latest saved version.
-          The link doesn’t grant editing access. Uncheck to remove link access
-          in Google Drive.
+          Anyone with the link can view and download the latest saved version
+          without signing in. The link doesn’t grant editing access. Uncheck to
+          remove link access in Google Drive.
         </small>
       </dialog>
       {account && (
@@ -629,7 +640,14 @@ export function DrivePanel({
           onKeyDown={(e) => e.stopPropagation()}
         >
           <header>
-            <b>DrawingPro</b>
+            <a
+              className="dp-home"
+              href="/about/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              DrawingPro
+            </a>
             <button
               aria-label="Collapse drawings"
               onClick={() => setCollapsed(true)}
@@ -656,28 +674,12 @@ export function DrivePanel({
             </div>
             {error && <p role="alert">{error}</p>}
             {busy && <small role="status">Working…</small>}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!file) {
-                  if (!api.getSceneElements().length) {
-                    setError("Draw something before saving.");
-                    return;
-                  }
-                  bind({
-                    name: drawingName(api.getSceneElements()),
-                    key: win().crypto.randomUUID(),
-                    subject: session.current!.subject,
-                  });
-                }
-                void save();
-              }}
-            >
+            <div className="dp-save-status">
               {fileStatus}
-              <button className="primary" type="submit">
-                {status === "Retry" ? "Retry save" : "Save now"}
-              </button>
-            </form>
+              {status === "Retry" && file && (
+                <button onClick={() => void save()}>Retry save</button>
+              )}
+            </div>
             <h3>
               Drawings <small>Newest first</small>
             </h3>
@@ -713,6 +715,9 @@ export function DrivePanel({
           </fieldset>
           <footer>
             <span title={account}>{account}</span>
+            <a href="mailto:hello@drawingpro.app?subject=DrawingPro%20feedback">
+              Feedback
+            </a>
             <button disabled={busy || uploading.current} onClick={detach}>
               Logout
             </button>
