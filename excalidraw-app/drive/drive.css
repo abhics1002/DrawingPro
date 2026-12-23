@@ -334,8 +334,7 @@
 .dp-viewer a {
   color: #c3baff;
 }
-.dp-viewer main button,
-.dp-viewer main label {
+.dp-viewer main button {
   border: none;
   border-radius: 12px;
   background: #443e78;
@@ -343,11 +342,6 @@
   padding: 12px;
   font: inherit;
   cursor: pointer;
-}
-.dp-viewer main input {
-  display: block;
-  margin: 8px auto 0;
-  max-width: 100%;
 }
 .dp-view-canvas {
   flex: 1;
@@ -511,9 +505,6 @@
 .dp-viewer header {
   flex-wrap: wrap;
   row-gap: 6px;
-}
-.dp-viewer header a:last-child:not(:first-of-type) {
-  margin-left: 0;
 }
 .drawingpro .dp-manage form {
   align-items: stretch;

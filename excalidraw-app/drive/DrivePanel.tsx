@@ -776,9 +776,9 @@ export function DrivePanel({
           </button>
         )}
         <small>
-          Anyone with the link can view and download the latest saved version
-          without signing in. The link doesn’t grant editing access. Uncheck to
-          remove link access in Google Drive.
+          Anyone with the link can view the latest save in DrawingPro without
+          signing in. They can’t edit your original. Google Drive may allow
+          copies. Uncheck to remove link access in Google Drive.
         </small>
       </dialog>
       {account && (

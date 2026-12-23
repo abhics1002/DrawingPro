@@ -15,11 +15,6 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
   const valid = /^[\w-]+$/.test(id) && /^[\w-]*$/.test(key);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [copy, setCopy] = useState("");
-  useEffect(() => {
-    if (!scene || !copy) return;
-    return () => URL.revokeObjectURL(copy);
-  }, [scene, copy]);
   useEffect(() => {
     if (!valid) {
       setMessage("Invalid drawing link.");
@@ -35,7 +30,6 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
         const drawing = await loadFromBlob(blob, null, null);
         if (!controller.signal.aborted) {
           setScene(drawing);
-          setCopy(URL.createObjectURL(blob));
         }
       })
       .catch((error) => {
@@ -56,17 +50,21 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
       <header>
         <strong>DrawingPro</strong>
         <span>View only</span>
-        {copy && (
-          <a href={copy} download="Drawing.excalidraw">
-            Download copy
-          </a>
-        )}
         <a href="./">Open DrawingPro</a>
       </header>
       {scene ? (
         <div className="dp-view-canvas">
           <Excalidraw
             viewModeEnabled
+            UIOptions={{
+              canvasActions: {
+                export: false,
+                loadScene: false,
+                saveToActiveFile: false,
+                saveAsImage: false,
+                clearCanvas: false,
+              },
+            }}
             theme="dark"
             initialData={{
               elements: scene.elements,
@@ -83,25 +81,7 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
           <h1>Shared drawing</h1>
           <p role="status">{message}</p>
           {valid && failed && (
-            <>
-              <button onClick={() => setRetry((n) => n + 1)}>Try again</button>
-              <label>
-                Open downloaded drawing
-                <input
-                  type="file"
-                  accept=".excalidraw,.json"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file)
-                      try {
-                        setScene(await loadFromBlob(file, null, null));
-                      } catch {
-                        setMessage("Choose a valid DrawingPro drawing.");
-                      }
-                  }}
-                />
-              </label>
-            </>
+            <button onClick={() => setRetry((n) => n + 1)}>Try again</button>
           )}
         </main>
       )}
