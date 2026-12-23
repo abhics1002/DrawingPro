@@ -148,6 +148,16 @@ function transport(win: Window, token: string, expiresAt: number) {
 
 function drive(win: Window, data: Session): Storage {
   const { request, controller } = transport(win, data.token, data.expiresAt);
+  async function updateMetadata(
+    id: string,
+    metadata: { name: string } | { trashed: true },
+  ) {
+    await request(`${files}/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(metadata),
+    });
+  }
   async function list(q: string) {
     const results: Drawing[] = [];
     const params = new URLSearchParams({
@@ -208,6 +218,8 @@ function drive(win: Window, data: Session): Storage {
           headers: resourceHeaders(id, resourceKey),
         })
       ).blob(),
+    rename: (id, name) => updateMetadata(id, { name: `${name}.excalidraw` }),
+    trash: (id) => updateMetadata(id, { trashed: true }),
     async share(id, enabled) {
       const path = `${files}/${encodeURIComponent(id)}`;
       const info = async () =>

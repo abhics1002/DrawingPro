@@ -8,6 +8,7 @@ import {
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
+import { publicDrawing } from "./publicDrawing";
 import { drawingName } from "./drawingName";
 import {
   restoreGoogle,
@@ -53,6 +54,15 @@ export function DrivePanel({
   active: React.MutableRefObject<boolean>;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
+  const [menu, setMenu] = useState("");
+  const [action, setAction] = useState<{
+    item: Drawing;
+    kind: "Rename" | "Delete";
+  }>();
+  const [name, setName] = useState("");
+  const manage = useRef<HTMLDialogElement>(null);
+  const [sharedItem, setSharedItem] = useState<Pick<Drawing, "id" | "name">>();
+  const [verified, setVerified] = useState(false);
   const sharing = useRef<HTMLDialogElement>(null);
   const firstSave = useRef<number | undefined>(undefined);
   const session = useRef<Storage | null>(null);
@@ -85,6 +95,7 @@ export function DrivePanel({
     (e: unknown) => {
       if (e instanceof Expired) {
         sharing.current?.close();
+        manage.current?.close();
         setLink("");
         forgetGoogle(win());
         session.current?.close();
@@ -434,6 +445,7 @@ export function DrivePanel({
     setAccount("");
     setError("");
     setItems([]);
+    setMenu("");
     modal.current!.close();
   }
   function newDrawing() {
@@ -458,23 +470,98 @@ export function DrivePanel({
     setError("");
     if (win().innerWidth < 900) setCollapsed(true);
   }
-  async function share(enabled?: boolean) {
+  function beginAction(item: Drawing, kind: "Rename" | "Delete") {
+    setMenu("");
+    setError("");
+    setAction({ item, kind });
+    setName(title(item.name));
+    manage.current?.showModal();
+    win().requestAnimationFrame(() => {
+      const dialog = manage.current;
+      if (!dialog?.open) return;
+      if (kind === "Rename") dialog.querySelector("input")?.select();
+      else dialog.querySelector("button")?.focus();
+    });
+  }
+  const cleanName = name
+    .trim()
+    .replace(/\.excalidraw$/i, "")
+    .trim();
+  async function applyAction() {
     const storage = session.current;
+    if (!storage || !action) return;
+    const { item, kind } = action;
     const current = target.current;
-    if (dirty.current && !uploading.current) await save();
-    if (
-      !storage?.share ||
-      !current?.id ||
-      dirty.current ||
-      uploading.current ||
-      target.current !== current
-    ) {
-      throw new Error("Save a drawing to Drive before sharing.");
+    if (kind === "Rename") {
+      if (!cleanName) return;
+      await storage.rename(item.id, cleanName);
+      if (session.current !== storage) return;
+      if (current?.id === item.id) current.name = cleanName;
+      setItems((old) =>
+        old.map((d) => (d.id === item.id ? { ...d, name: cleanName } : d)),
+      );
+    } else {
+      if (current?.id === item.id && (dirty.current || uploading.current))
+        throw new Error("Wait for the drawing to finish saving.");
+      await storage.trash(item.id);
+      if (session.current !== storage) return;
+      if (target.current?.id === item.id) {
+        bind(null);
+        api.resetScene({ resetLoadingState: true });
+        api.history.clear();
+      }
+      setItems((old) => old.filter((d) => d.id !== item.id));
     }
-    const url = await storage.share(current.id, enabled);
-    if (session.current !== storage || target.current !== current) return;
+    manage.current?.close();
+  }
+  function startShare(item?: Drawing) {
+    const current = target.current;
+    const selected =
+      item ||
+      (current?.id ? { id: current.id, name: current.name } : undefined);
+    setMenu("");
+    setSharedItem(selected);
+    setLink("");
+    setVerified(false);
+    setCopied(false);
+    sharing.current?.showModal();
+    void run(() => share(selected));
+  }
+  async function share(
+    selected?: Pick<Drawing, "id" | "name">,
+    enabled?: boolean,
+  ) {
+    const storage = session.current;
+    if (!storage?.share || !selected)
+      throw new Error("Save a drawing to Drive before sharing.");
+    if (target.current?.id === selected.id) {
+      if (dirty.current && !uploading.current) await save();
+      if (dirty.current || uploading.current || session.current !== storage)
+        throw new Error("Wait for the drawing to finish saving.");
+    }
+    const url = await storage.share(selected.id, enabled);
+    if (session.current !== storage) return;
     setLink(url);
     setCopied(false);
+    setVerified(false);
+    if (url) {
+      try {
+        const blob = await publicDrawing(
+          win(),
+          new URL(url).searchParams,
+          AbortSignal.timeout(15000),
+        );
+        await loadFromBlob(blob, null, null);
+        if (session.current === storage) setVerified(true);
+      } catch (e) {
+        throw new Error(
+          "Drive link access is on. " +
+            (e instanceof Error && e.message.includes("/_drawing")
+              ? e.message
+              : "Couldn’t verify guest access. Retry in a moment or uncheck to revoke access."),
+        );
+      }
+    }
   }
   async function copyLink() {
     try {
@@ -579,6 +666,59 @@ export function DrivePanel({
         {file && <button onClick={detach}>Logout</button>}
       </dialog>
       <dialog
+        ref={manage}
+        className="dp-share dp-manage"
+        aria-label={action?.kind + " drawing"}
+        onKeyDown={(e) => e.stopPropagation()}
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <b>{action?.kind} drawing</b>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) void run(applyAction);
+          }}
+        >
+          {action?.kind === "Rename" ? (
+            <input
+              aria-label="Drawing name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={180}
+              onFocus={(e) => e.target.select()}
+              disabled={busy}
+            />
+          ) : (
+            <p>
+              Move “{title(action?.item.name || "")}” to{" "}
+              {demo ? "the trash" : "Google Drive Trash"}?{" "}
+              {demo
+                ? "This removes the local demo copy."
+                : "You can restore it from Drive."}
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => manage.current?.close()}
+            >
+              Cancel
+            </button>
+            <button
+              className={action?.kind === "Delete" ? "dp-delete" : "primary"}
+              type="submit"
+              disabled={busy || (action?.kind === "Rename" && !cleanName)}
+            >
+              {action?.kind}
+            </button>
+          </div>
+        </form>
+      </dialog>
+      <dialog
         ref={sharing}
         className="dp-share"
         aria-labelledby="dp-share-title"
@@ -586,7 +726,7 @@ export function DrivePanel({
       >
         <header>
           <b id="dp-share-title">
-            Share “{file ? title(file.name) : "New drawing"}”
+            Share “{sharedItem ? title(sharedItem.name) : "New drawing"}”
           </b>
           <button
             aria-label="Close sharing"
@@ -599,10 +739,10 @@ export function DrivePanel({
           <input
             type="checkbox"
             checked={!!link}
-            disabled={busy || !file?.id || (!!error && !link)}
+            disabled={busy || !sharedItem?.id || (!!error && !link)}
             onChange={(e) => {
               const enabled = e.currentTarget.checked;
-              void run(() => share(enabled));
+              void run(() => share(sharedItem, enabled));
             }}
           />{" "}
           Anyone with the link can view
@@ -611,21 +751,30 @@ export function DrivePanel({
           <input
             aria-label="View-only link"
             readOnly
-            value={link}
+            value={verified ? link : ""}
             onFocus={(e) => e.target.select()}
             placeholder={
-              busy ? "Checking Drive access…" : "Enable link sharing above"
+              busy
+                ? "Checking Drive access…"
+                : link
+                ? "Guest access unverified"
+                : "Enable link sharing above"
             }
           />
           <button
             className="primary"
-            disabled={!link || busy}
+            disabled={!verified || !link || busy}
             onClick={copyLink}
           >
             {copied ? "Copied!" : "Copy link"}
           </button>
         </div>
         {error && <p role="alert">{error}</p>}
+        {link && !verified && !busy && (
+          <button onClick={() => void run(() => share(sharedItem))}>
+            Retry verification
+          </button>
+        )}
         <small>
           Anyone with the link can view and download the latest saved version
           without signing in. The link doesn’t grant editing access. Uncheck to
@@ -646,6 +795,7 @@ export function DrivePanel({
               target="_blank"
               rel="noreferrer"
             >
+              <img src="/drawingpro.svg" alt="" width="26" height="26" />{" "}
               DrawingPro
             </a>
             <button
@@ -659,15 +809,7 @@ export function DrivePanel({
             <div className="dp-actions">
               <button onClick={newDrawing}>＋ New drawing</button>
               {!demo && (
-                <button
-                  ref={shareRef}
-                  onClick={() => {
-                    setLink("");
-                    setCopied(false);
-                    sharing.current?.showModal();
-                    void run(() => share());
-                  }}
-                >
+                <button ref={shareRef} onClick={() => startShare()}>
                   Share
                 </button>
               )}
@@ -689,20 +831,63 @@ export function DrivePanel({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <section aria-label="Drive drawings">
+            <section
+              aria-label="Drive drawings"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) setMenu("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setMenu("");
+              }}
+            >
               {visibleItems.map((item) => (
-                <button
-                  key={item.id}
-                  aria-current={file?.id === item.id}
-                  onClick={() => run(() => open(item))}
-                >
-                  {title(item.name)}
-                  <small>
-                    {new Date(
-                      item.createdTime || item.modifiedTime,
-                    ).toLocaleString()}
-                  </small>
-                </button>
+                <div key={item.id} className="dp-row">
+                  <button
+                    aria-current={file?.id === item.id}
+                    onClick={() => {
+                      setMenu("");
+                      void run(() => open(item));
+                    }}
+                  >
+                    {title(item.name)}
+                    <small>
+                      {new Date(
+                        item.createdTime || item.modifiedTime,
+                      ).toLocaleString()}
+                    </small>
+                  </button>
+                  <button
+                    className="dp-more"
+                    aria-expanded={menu === item.id}
+                    aria-label={"Actions for " + title(item.name)}
+                    onClick={(e) => {
+                      const row = e.currentTarget.parentElement;
+                      setMenu(menu === item.id ? "" : item.id);
+                      win().requestAnimationFrame(() =>
+                        row?.scrollIntoView({ block: "nearest" }),
+                      );
+                    }}
+                  >
+                    •••
+                  </button>
+                  {menu === item.id && (
+                    <div
+                      className="dp-choices"
+                      role="group"
+                      aria-label="Drawing actions"
+                    >
+                      <button onClick={() => beginAction(item, "Rename")}>
+                        Rename
+                      </button>
+                      {!demo && (
+                        <button onClick={() => startShare(item)}>Share</button>
+                      )}
+                      <button onClick={() => beginAction(item, "Delete")}>
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
               {!busy && !error && !visibleItems.length && (
                 <small>
@@ -715,8 +900,26 @@ export function DrivePanel({
           </fieldset>
           <footer>
             <span title={account}>{account}</span>
-            <a href="mailto:hello@drawingpro.app?subject=DrawingPro%20feedback">
-              Feedback
+            <a
+              className="dp-feedback"
+              title="Send feedback"
+              aria-label="Send feedback"
+              href="mailto:hello@drawingpro.app?subject=DrawingPro%20feedback"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+                <path d="M7 9h9M7 13h6" />
+              </svg>
             </a>
             <button disabled={busy || uploading.current} onClick={detach}>
               Logout

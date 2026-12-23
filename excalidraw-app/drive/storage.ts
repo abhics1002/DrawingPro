@@ -8,6 +8,8 @@ export interface Storage {
   account: string;
   subject: string;
   list(): Promise<Drawing[]>;
+  rename(id: string, name: string): Promise<void>;
+  trash(id: string): Promise<void>;
   share?(id: string, enabled?: boolean): Promise<string>;
   read(id: string, resourceKey?: string): Promise<Blob>;
   write(
@@ -51,6 +53,12 @@ export function localDemo(win: Window): Storage {
           };
         })
         .sort((a, b) => b.createdTime.localeCompare(a.createdTime));
+    },
+    async rename(id, name) {
+      store.setItem(prefix + id, JSON.stringify({ ...get(id), name }));
+    },
+    async trash(id) {
+      store.removeItem(prefix + id);
     },
     async read(id) {
       return new Blob([get(id).data]);

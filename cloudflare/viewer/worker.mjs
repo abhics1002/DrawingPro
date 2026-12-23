@@ -9,6 +9,16 @@ const unavailable = () => new Response(null, { status: 404, headers });
 
 export default {
   async fetch(request, env = {}) {
+    if (
+      request.method === "GET" &&
+      new URL(request.url).pathname === "/_drawing" &&
+      !request.headers.has("X-Drawing-Id")
+    ) {
+      return Response.json(
+        { viewer: "DrawingPro", status: "ready" },
+        { headers },
+      );
+    }
     const id = request.headers.get("X-Drawing-Id");
     const key = request.headers.get("X-Drawing-Key") || "";
     if (

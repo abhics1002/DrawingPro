@@ -428,3 +428,93 @@
 .excalidraw .dp-reopen:hover {
   background: var(--color-primary-light);
 }
+.dp-side .dp-home,
+.dp-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp-side footer .dp-feedback {
+  flex: none;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #8882;
+}
+.dp-side footer .dp-feedback:hover {
+  background: #8884;
+}
+.dp-side footer span {
+  flex: 1;
+}
+.dp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  border-radius: 10px;
+  margin-bottom: 5px;
+}
+.dp-row:has([aria-current="true"]) {
+  background: #51488e;
+  color: white;
+}
+.dp-side section .dp-row button {
+  margin: 0;
+  background: transparent;
+}
+.dp-side section .dp-more {
+  padding: 0;
+  text-align: center;
+  height: 34px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.dp-choices {
+  display: flex;
+  grid-column: 1/-1;
+  gap: 2px;
+  border-top: 1px solid #8884;
+  padding: 4px;
+}
+.dp-side section .dp-choices button {
+  text-align: center;
+  font-size: 13px;
+  padding: 8px 3px;
+}
+.dp-choices button:last-child {
+  color: #af2727;
+}
+[data-theme="dark"] .dp-choices button:last-child,
+.dp-row:has([aria-current="true"]) .dp-choices button:last-child {
+  color: #ffc1bd;
+}
+.drawingpro dialog.dp-manage {
+  width: min(380px, 94vw);
+  overflow-wrap: anywhere;
+}
+.dp-manage form {
+  flex-direction: column;
+  margin-top: 18px;
+  align-items: stretch;
+}
+.dp-manage form div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.drawingpro .dp-manage form button.dp-delete:not(.primary) {
+  background: #b73040;
+  color: #fff;
+}
+.dp-viewer header {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.dp-viewer header a:last-child:not(:first-of-type) {
+  margin-left: 0;
+}
+.drawingpro .dp-manage form {
+  align-items: stretch;
+}

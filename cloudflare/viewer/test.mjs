@@ -21,6 +21,11 @@ globalThis.fetch = async (url, options) => {
 };
 assert.equal((await worker.fetch(request("../foo"))).status, 404);
 assert.equal(calls, 0);
+const health = await worker.fetch(
+  new Request("https://drawingpro.app/_drawing"),
+);
+assert.equal((await health.json()).status, "ready");
+assert.equal(calls, 0);
 const response = await worker.fetch(request("public_id"));
 assert.equal(response.headers.get("Cache-Control"), "private, no-store");
 assert.deepEqual(await response.json(), file);

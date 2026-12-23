@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Excalidraw, loadFromBlob } from "@excalidraw/excalidraw";
-import { resourceHeaders } from "./google";
+import { publicDrawing } from "./publicDrawing";
 
 type Scene = Awaited<ReturnType<typeof loadFromBlob>>;
 
@@ -13,11 +13,13 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
   const id = params.get("drawing") || "";
   const key = params.get("resourcekey") || "";
   const valid = /^[\w-]+$/.test(id) && /^[\w-]*$/.test(key);
-  const download = new URL("https://drive.google.com/uc");
-  download.searchParams.set("id", id);
-  download.searchParams.set("export", "download");
-  if (key) download.searchParams.set("resourcekey", key);
-
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [copy, setCopy] = useState("");
+  useEffect(() => {
+    if (!scene || !copy) return;
+    return () => URL.revokeObjectURL(copy);
+  }, [scene, copy]);
   useEffect(() => {
     if (!valid) {
       setMessage("Invalid drawing link.");
@@ -26,51 +28,40 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
     const owner = root.current!.ownerDocument.defaultView!;
 
     const controller = new AbortController();
-    const load = async () => {
-      const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY;
-      const response = await owner.fetch(
-        apiKey
-          ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(
-              apiKey,
-            )}`
-          : "/_drawing",
-        {
-          signal: controller.signal,
-          headers: apiKey
-            ? resourceHeaders(id, key)
-            : { "X-Drawing-Id": id, "X-Drawing-Key": key },
-          credentials: "omit",
-          cache: "no-store",
-          redirect: "error",
-          referrerPolicy: apiKey ? "origin" : "no-referrer",
-        },
-      );
-      if (
-        !response.ok ||
-        response.headers.get("content-type")?.includes("text/html")
-      )
-        throw new Error();
-      return loadFromBlob(await response.blob(), null, null);
-    };
-    load()
-      .then((drawing) => {
-        if (!controller.signal.aborted) setScene(drawing);
+    setFailed(false);
+    setMessage("Loading drawing…");
+    publicDrawing(owner, params, controller.signal)
+      .then(async (blob) => {
+        const drawing = await loadFromBlob(blob, null, null);
+        if (!controller.signal.aborted) {
+          setScene(drawing);
+          setCopy(URL.createObjectURL(blob));
+        }
       })
-      .catch(() => {
-        if (!controller.signal.aborted)
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
           setMessage(
-            "This drawing couldn’t be opened. Check that link sharing is still enabled or open a downloaded copy.",
+            error instanceof Error && error.message.includes("/_drawing")
+              ? error.message
+              : "This drawing is unavailable. Ask the owner to check link access or try again.",
           );
+        }
       });
     return () => controller.abort();
-  }, [id, key, valid]);
+  }, [params, valid, retry]);
 
   return (
     <div ref={root} className="dp-viewer">
       <header>
         <strong>DrawingPro</strong>
         <span>View only</span>
-        <a href="./">My drawings</a>
+        {copy && (
+          <a href={copy} download="Drawing.excalidraw">
+            Download copy
+          </a>
+        )}
+        <a href="./">Open DrawingPro</a>
       </header>
       {scene ? (
         <div className="dp-view-canvas">
@@ -91,11 +82,9 @@ export function SharedDrawing({ params }: { params: URLSearchParams }) {
         <main>
           <h1>Shared drawing</h1>
           <p role="status">{message}</p>
-          {valid && (
+          {valid && failed && (
             <>
-              <a href={download.href} target="_blank" rel="noreferrer">
-                Download from Google Drive
-              </a>
+              <button onClick={() => setRetry((n) => n + 1)}>Try again</button>
               <label>
                 Open downloaded drawing
                 <input
