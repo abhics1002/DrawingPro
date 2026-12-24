@@ -1,11 +1,13 @@
 const { chromium } = require("playwright");
 (async () => {
   const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH,
     channel: process.env.CHROME_CHANNEL,
     headless: true,
   });
   try {
     const page = await browser.newPage({
+      serviceWorkers: "block",
       viewport: { width: 1340, height: 850 },
     });
     page.setDefaultTimeout(15000);
@@ -109,6 +111,17 @@ const { chromium } = require("playwright");
       }
       return ok({ id: "folder" });
     });
+    await page.route("**/_drawing", (route) => {
+      const headers = route.request().headers();
+      if (
+        !permission ||
+        headers.authorization ||
+        headers.cookie ||
+        headers["x-drawing-id"] !== "saved"
+      )
+        return route.abort();
+      return route.fulfill({ json: data });
+    });
     await page.clock.install();
     await page.goto(process.env.DRAWINGPRO_URL || "http://localhost:4312", {
       waitUntil: "domcontentloaded",
@@ -146,7 +159,7 @@ const { chromium } = require("playwright");
       throw Error("Expected scrolling");
     const search = page.getByPlaceholder("Search drawings");
     await search.fill("Drawing 24");
-    if ((await list.getByRole("button").count()) !== 1)
+    if ((await list.locator(".dp-row").count()) !== 1)
       throw Error("Search did not filter drawings");
     const shield = await page.locator(".encrypted-icon").boundingBox();
     const icon = await cloud.boundingBox();
@@ -172,7 +185,7 @@ const { chromium } = require("playwright");
     const current = page.locator(".dp-cloud .dp-file");
     await current.getByText("Saved", { exact: true }).waitFor();
     if (
-      !filename.startsWith("Rectangle sketch — ") ||
+      filename !== "Rectangle sketch.excalidraw" ||
       filename !==
         (await current.locator("strong").textContent()) + ".excalidraw"
     )
@@ -202,6 +215,15 @@ const { chromium } = require("playwright");
       data.elements.length !== 2
     )
       throw Error("bad roundtrip");
+    // A restored tab must keep saving to the same file without creating a duplicate.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await saved.waitFor();
+    await draw(930);
+    await current.getByText("Pending").waitFor();
+    await page.clock.fastForward(5500);
+    await saved.waitFor();
+    if (creates !== 1 || updates !== 2 || data.elements.length !== 3)
+      throw Error("Edit after refresh did not update the original Drive file");
     await page.locator(".dp-actions").getByText("Share").click();
     const share = page.getByRole("dialog", { name: /Share/ });
     const box = await share.boundingBox();
@@ -228,18 +250,18 @@ const { chromium } = require("playwright");
     await page.locator(".dp-actions").getByText("Share").click();
     await share.getByRole("button", { name: "Copy link" }).waitFor();
     await page.waitForFunction(
-      () => document.querySelector(".dp-share input").checked,
+      () => document.querySelector(".dp-share:not(.dp-manage) input").checked,
     );
     await toggle.click();
     await page.waitForFunction(
       () =>
-        !document.querySelector(".dp-share input").disabled &&
-        !document.querySelector(".dp-share input").checked,
+        !document.querySelector(".dp-share:not(.dp-manage) input").disabled &&
+        !document.querySelector(".dp-share:not(.dp-manage) input").checked,
     );
     if (permission) throw Error("Failed to remove viewer access");
     await toggle.click();
     await page.waitForFunction(
-      () => document.querySelector(".dp-share input").checked,
+      () => document.querySelector(".dp-share:not(.dp-manage) input").checked,
     );
     await share.getByLabel("Close sharing").click();
     await page.getByText("New drawing", { exact: false }).first().click();
@@ -271,6 +293,39 @@ const { chromium } = require("playwright");
     await page.clock.fastForward(3601000);
     await login.waitFor();
     await page.locator(".dp-side").waitFor({ state: "hidden" });
+    // A change from another device must not be overwritten by the local canvas.
+    await login.click();
+    await page.getByRole("button", { name: "Logout" }).waitFor();
+    const copy = page.getByText("Save a copy to Drive");
+    await copy.click();
+    await saved.waitFor();
+    if (creates !== 3) throw Error("Local draft copy failed");
+    data.elements[0].versionNonce++;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("Save a copy to Drive").waitFor();
+    await draw(920);
+    await page.clock.fastForward(6000);
+    if (creates !== 3 || updates !== 2)
+      throw Error("Overwrote a changed Drive file");
+    await page
+      .locator(".dp-actions")
+      .getByText("New drawing", { exact: false })
+      .click();
+    await page.getByRole("button", { name: "Logout" }).click();
+    await login.waitFor();
+    await draw(485);
+    await draw(715);
+    await page.clock.fastForward(6000);
+    if (creates !== 3) throw Error("Uploaded a signed-out canvas");
+    await login.click();
+    await saved.waitFor();
+    if (creates !== 4 || data.elements.length !== 2)
+      throw Error("Did not save the guest draft on sign-in");
+    await draw(940);
+    await page.clock.fastForward(5500);
+    await saved.waitFor();
+    if (creates !== 4 || updates !== 3 || data.elements.length !== 3)
+      throw Error("Did not autosave edits to the guest draft");
     if (analytics.length) throw Error("Unexpected analytics requests");
   } finally {
     await browser.close();

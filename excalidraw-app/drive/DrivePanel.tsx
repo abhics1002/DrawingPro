@@ -9,6 +9,7 @@ import {
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { publicDrawing } from "./publicDrawing";
+import { remember, recalled, sceneVersion } from "./resume";
 import { drawingName } from "./drawingName";
 import {
   restoreGoogle,
@@ -83,12 +84,17 @@ export function DrivePanel({
   const win = () => modal.current!.ownerDocument.defaultView!;
   const fingerprint = useCallback(
     () =>
-      JSON.stringify([
+      sceneVersion(
+        api.getSceneElements(),
         api.getAppState().viewBackgroundColor,
-        ...api.getSceneElements().map((e) => [e.id, e.versionNonce]),
-      ]),
+      ),
     [api],
   );
+  const guestDraft = useRef<Set<string> | null>(null);
+  const savedVersion = useRef("");
+  const [hasContent, setHasContent] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const bindingRevision = useRef(0);
   const previous = useRef("");
   const ids = useRef(new Set<string>());
   const fail = useCallback(
@@ -120,6 +126,7 @@ export function DrivePanel({
       return;
     }
     const rev = revision.current;
+    const version = fingerprint();
     uploading.current = true;
     dirty.current = true;
     setStatus("Saving…");
@@ -148,6 +155,8 @@ export function DrivePanel({
         setQuery("");
       }
       file.id = id;
+      savedVersion.current = version;
+      remember(win(), { id, subject: file.subject, saved: version });
       dirty.current = revision.current !== rev;
       setStatus(dirty.current ? "Pending" : "Saved");
     } catch (e) {
@@ -157,9 +166,17 @@ export function DrivePanel({
     } finally {
       uploading.current = false;
     }
-  }, [api, fail]);
+  }, [api, fail, fingerprint]);
   const bind = useCallback(
-    (file: Target | null) => {
+    (file: Target | null, saved = fingerprint()) => {
+      guestDraft.current = null;
+      bindingRevision.current++;
+      setChecking(false);
+      savedVersion.current = saved;
+      remember(
+        win(),
+        file?.id ? { id: file.id, subject: file.subject, saved } : null,
+      );
       win().clearTimeout(firstSave.current);
       win().clearInterval(timer.current);
       if (file) {
@@ -184,18 +201,72 @@ export function DrivePanel({
     },
     [active, api, fingerprint, save],
   );
+  // Reattach only after matching the tab, account, loaded scene and remote version.
+  const resume = useCallback(
+    async (storage: Storage, list: Drawing[]) => {
+      if (target.current || session.current !== storage || demo) return;
+      const mark = recalled(win(), storage.subject);
+      const item = list.find((d) => d.id === mark?.id);
+      if (!mark || !item) return;
+      const generation = bindingRevision.current;
+      const valid = () =>
+        generation === bindingRevision.current &&
+        storage === session.current &&
+        !target.current;
+      setChecking(true);
+      try {
+        const remote = JSON.parse(await (await storage.read(item.id)).text());
+        if (!valid()) return;
+        const version = sceneVersion(
+          remote.elements,
+          remote.appState.viewBackgroundColor,
+        );
+        if (version !== mark.saved && version !== mark.pending) return;
+        // A fast Drive response can arrive before the canvas finishes loading.
+        while (valid() && api.getAppState().isLoading) {
+          await new Promise<void>((resolve) => win().setTimeout(resolve, 100));
+        }
+        if (!valid() || !api.getSceneElements().length) return;
+        const local = fingerprint();
+        if (local !== mark.saved && local !== mark.pending) return;
+        if (version !== mark.saved && version !== local) return;
+        bind(
+          {
+            id: item.id,
+            name: title(item.name),
+            subject: storage.subject,
+            key: win().crypto.randomUUID(),
+          },
+          version,
+        );
+        if (local !== version) {
+          dirty.current = true;
+          setStatus("Pending");
+        }
+      } catch (e) {
+        if (valid() && e instanceof Expired) fail(e);
+      } finally {
+        if (valid()) setChecking(false);
+      }
+    },
+    [api, fingerprint, bind, fail],
+  );
   useEffect(() => {
     const owner = win();
     if (!demo) {
       session.current = restoreGoogle(owner);
       setAccount(session.current?.account || "");
     }
+    setHasContent(!!api.getSceneElements().length);
     const restored = session.current;
     if (restored) {
       restored
         .list()
         .then((list) => {
-          if (session.current === restored) setItems(list);
+          if (session.current === restored) {
+            setItems(list);
+            void resume(restored, list);
+          }
         })
         .catch((e) => {
           if (session.current === restored) fail(e);
@@ -205,25 +276,37 @@ export function DrivePanel({
     // Restoring a local canvas or opening a Drive file must not create a copy.
     let starting = false;
     const arm = () => {
-      starting =
-        !!session.current && !target.current && !api.getSceneElements().length;
+      starting = !target.current && !api.getSceneElements().length;
     };
     const stopPointer = api.onPointerDown(arm);
     owner.addEventListener("paste", arm);
     const unsubscribe = api.onChange((elements, state) => {
+      setHasContent(!!api.getSceneElements().length);
       if (!target.current) {
-        if (
-          !session.current ||
-          state.isLoading ||
-          !api.getSceneElements().length
-        )
+        const canvas = api.getSceneElements();
+        if (state.isLoading || !canvas.length) {
+          guestDraft.current = null;
           return;
+        }
         // A new element added over a restored canvas is not a new drawing.
         const firstShape =
           state.newElement &&
           api.getSceneElements().every((el) => el.id === state.newElement?.id);
-        if (!starting && !firstShape) return;
+        const beganHere = starting || firstShape;
         starting = false;
+        if (!session.current) {
+          // Only the draft begun here follows the user through sign-in. A
+          // restored, imported or logged-out canvas needs an explicit copy.
+          if (
+            beganHere ||
+            (guestDraft.current &&
+              canvas.some((el) => guestDraft.current?.has(el.id)))
+          ) {
+            guestDraft.current = new Set(canvas.map((el) => el.id));
+          } else guestDraft.current = null;
+          return;
+        }
+        if (!beganHere) return;
         const initial: Target = {
           name: drawingName(api.getSceneElements()),
           subject: session.current.subject,
@@ -274,12 +357,24 @@ export function DrivePanel({
         void save();
       }
     };
+    const checkpoint = () => {
+      const file = target.current;
+      if (file?.id && dirty.current)
+        remember(owner, {
+          id: file.id,
+          subject: file.subject,
+          saved: savedVersion.current,
+          pending: fingerprint(),
+        });
+    };
     const warn = (e: BeforeUnloadEvent) => {
+      checkpoint();
       if (dirty.current) {
         e.preventDefault();
         e.returnValue = true;
       }
     };
+    owner.addEventListener("pagehide", checkpoint);
     owner.addEventListener("online", online);
     owner.addEventListener("beforeunload", warn);
     return () => {
@@ -288,6 +383,7 @@ export function DrivePanel({
       owner.clearTimeout(firstSave.current);
       unsubscribe();
       owner.clearInterval(timer.current);
+      owner.removeEventListener("pagehide", checkpoint);
       owner.removeEventListener("online", online);
       owner.removeEventListener("beforeunload", warn);
       session.current?.close();
@@ -295,7 +391,7 @@ export function DrivePanel({
       active.current = false;
       setAccount("");
     };
-  }, [api, active, bind, fingerprint, save, setAccount, fail]);
+  }, [api, active, bind, fingerprint, save, setAccount, fail, resume]);
 
   useEffect(() => {
     const storage = session.current;
@@ -353,7 +449,28 @@ export function DrivePanel({
     setCollapsed(false);
     modal.current.close();
     setStatus(dirty.current ? "Pending" : target.current ? "Saved" : "");
-    await refresh();
+    if (
+      guestDraft.current &&
+      api.getSceneElements().some((el) => guestDraft.current?.has(el.id))
+    ) {
+      await enableAutosave();
+    }
+    if (session.current !== storage) return;
+    const list = await storage.list();
+    if (session.current === storage) {
+      setItems(list);
+      await resume(storage, list);
+    }
+  }
+  async function enableAutosave() {
+    const storage = session.current;
+    if (!storage || target.current || !api.getSceneElements().length) return;
+    bind({
+      name: drawingName(api.getSceneElements()),
+      subject: storage.subject,
+      key: win().crypto.randomUUID(),
+    });
+    await save();
   }
   async function open(file: Drawing) {
     if (dirty.current || uploading.current) {
@@ -587,7 +704,11 @@ export function DrivePanel({
       <strong title={file ? title(file.name) : undefined}>
         {file ? title(file.name) : "Current drawing"}
       </strong>
-      <span>{status || "Not saved to Drive"}</span>
+      <span>
+        {checking
+          ? "Checking Drive…"
+          : status || (hasContent ? "Local only" : "Draw to autosave")}
+      </span>
     </span>
   );
   const cloud = (
@@ -818,6 +939,14 @@ export function DrivePanel({
             {busy && <small role="status">Working…</small>}
             <div className="dp-save-status">
               {fileStatus}
+              {hasContent && !file && !checking && (
+                <button
+                  onClick={enableAutosave}
+                  title="Create a new Drive file and autosave edits"
+                >
+                  Save a copy to Drive
+                </button>
+              )}
               {status === "Retry" && file && (
                 <button onClick={() => void save()}>Retry save</button>
               )}
